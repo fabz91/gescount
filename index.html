@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="19">
+<meta name="gc-version" content="20">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -546,7 +546,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=19,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=20,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1372,22 +1372,25 @@ async function relBytes(mag,id){const r=STORE[mag].releves[id];if(!r)throw new E
 function relMois(r){if(!r.debut&&!r.fin)return null;const a=Date.parse(r.debut||r.fin),b=Date.parse(r.fin||r.debut);if(!isFinite(a)||!isFinite(b))return null;const m=new Date((a+b)/2);return m.getUTCFullYear()+"-"+String(m.getUTCMonth()+1).padStart(2,"0")}
 const relListe=d=>Object.entries(d.releves).map(([id,r])=>({id,...r,k:relMois(r)})).filter(r=>r.k);
 // le meilleur relevé d'un mois : celui qui a des opérations, pas une « Copie »
-const relTri=(a,b)=>((b.n||0)>0)-((a.n||0)>0)||(/copie/i.test(a.fichier||"")?1:0)-(/copie/i.test(b.fichier||"")?1:0)||(b.n||0)-(a.n||0);
+const relVrai=r=>r.soldeDebut!=null&&r.soldeFin!=null; // un extrait de compte a ses soldes ; « Facture pro », « Echelle de compte »… n'en ont pas
+const relTri=(a,b)=>relVrai(b)-relVrai(a)||((b.n||0)>0)-((a.n||0)>0)||(/copie/i.test(a.fichier||"")?1:0)-(/copie/i.test(b.fichier||"")?1:0)||(b.n||0)-(a.n||0);
 function vRel(){const y=S.year,nowK=mk(new Date().getFullYear(),new Date().getMonth()),d=D();
-  const G=MAGS.map(m=>{const R=relListe(STORE[m.id]),first=R.map(r=>r.k).sort()[0];
-    return `<tr><td class="l">${esc(m.nom)}</td>${Array.from({length:12},(_,i)=>{const k=mk(y,i),r=R.filter(x=>x.k===k).sort(relTri)[0];
+  const G=MAGS.filter(m=>m.id===S.store).map(m=>{const R=relListe(STORE[m.id]),first=R.map(r=>r.k).sort()[0];
+    return `<tr>${Array.from({length:12},(_,i)=>{const k=mk(y,i),r=R.filter(x=>x.k===k).sort(relTri)[0];
       if(r){const dispo=relDispo(m.id,r);return `<td><button class="rcell ${r.controle==="ecart"?"ecart":"ok"}" data-relvoir="${m.id}|${r.id}" title="${esc(frDate(r.debut)+" → "+frDate(r.fin)+" · "+(r.fichier||"")+(dispo?"":" · PDF pas encore en ligne"))}">${r.controle==="ecart"?"⚠️":"✓"}<span class="s">${dispo?"📄 ":""}${r.n||0} op.</span></button></td>`}
       return `<td><span class="rcell ${k>=nowK?"fut":first&&k>first?"manq":"vide"}" title="${k>=nowK?"Mois pas encore terminé":first&&k>first?"Relevé manquant":"Avant le premier relevé importé"}">${k>=nowK||!(first&&k>first)?"·":"manque"}</span></td>`}).join("")}</tr>`}).join("");
-  const L=relListe(d).filter(r=>r.k.slice(0,4)===String(y)).sort((a,b)=>a.k<b.k?1:a.k>b.k?-1:relTri(a,b));
-  const nMan=MAGS.reduce((s,m)=>{const R=relListe(STORE[m.id]),first=R.map(r=>r.k).sort()[0];return s+Array.from({length:12},(_,i)=>mk(y,i)).filter(k=>k<nowK&&first&&k>first&&!R.some(r=>r.k===k)).length},0);
+  const L0=relListe(d).filter(r=>r.k.slice(0,4)===String(y)).sort((a,b)=>a.k<b.k?1:a.k>b.k?-1:relTri(a,b)),L=L0.filter(relVrai),A=L0.filter(r=>!relVrai(r));
+  const nMan=MAGS.filter(m=>m.id===S.store).reduce((s,m)=>{const R=relListe(STORE[m.id]),first=R.map(r=>r.k).sort()[0];return s+Array.from({length:12},(_,i)=>mk(y,i)).filter(k=>k<nowK&&first&&k>first&&!R.some(r=>r.k===k)).length},0);
   const pilote=PC&&dosReg("releves")&&dosReg("releves").dossier;
   return `<div class="periode"><button class="nav" data-relan="-1" aria-label="Année précédente">‹</button><b style="font:800 20px var(--display);padding:0 6px">${y}</b><button class="nav" data-relan="1" aria-label="Année suivante">›</button><span class="sp"></span><button class="btn" data-go="banque">🏦 Opérations (BANQUE) ›</button></div>
-  <div class="panel"><div class="band">Relevés bancaires ${y} — Banque Populaire</div><div class="scroll"><table class="rgrid"><thead><tr><th></th>${MC.map(m=>`<th>${m}</th>`).join("")}</tr></thead><tbody>${G}</tbody></table></div>
+  <div class="panel"><div class="band">Relevés bancaires ${y} — ${esc(storeNom())}</div><div class="scroll"><table class="rgrid"><thead><tr>${MC.map(m=>`<th>${m}</th>`).join("")}</tr></thead><tbody>${G}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">Cliquez sur un mois pour lire le relevé PDF. <span class="posi">✓</span> soldes justes · <span style="color:var(--warn)">⚠️</span> écart de solde · <span class="neg">manque</span> = pas de relevé pour ce mois${nMan?` (<b>${nMan}</b> en ${y})`:""}. 📄 = PDF consultable.${pilote&&RST.msg?" · "+esc(RST.msg):""}</p></div>
-  <div class="panel flush" style="margin-top:16px"><div class="band">Relevés ${y} — ${esc(storeNom())}</div>${L.length?`<div class="scroll"><table><thead><tr><th class="l">Mois</th><th class="l">Période</th><th class="l">Fichier</th><th>Opérations</th><th>Solde début</th><th>Solde fin</th><th class="l">Contrôle</th><th></th><th></th></tr></thead><tbody>
+  <div class="panel flush" style="margin-top:16px"><div class="band">Extraits de compte ${y}</div>${L.length?`<div class="scroll"><table><thead><tr><th class="l">Mois</th><th class="l">Période</th><th class="l">Fichier</th><th>Opérations</th><th>Solde début</th><th>Solde fin</th><th class="l">Contrôle</th><th></th><th></th></tr></thead><tbody>
     ${L.map(r=>{const dispo=relDispo(S.store,r);return `<tr class="${r.n?"":"dim"}"><td class="l"><b>${esc(kLbl(r.k))}</b></td><td class="l">${frDate(r.debut)} → ${frDate(r.fin)}</td><td class="l small">${esc(r.fichier||"")}${r.n?"":' <span class="muted">(copie, déjà lue)</span>'}</td><td>${r.n||0}</td><td>${e2(r.soldeDebut)}</td><td>${e2(r.soldeFin)}</td><td class="l">${r.controle==="ok"?'<span class="pill okp">✓ soldes justes</span>':r.controle?`<span class="pill warnp" title="Solde début + opérations ≠ solde fin">écart ${e2(r.ecart)}</span>`:'<span class="muted">soldes non lus</span>'}</td>
       <td><button class="btn small ${dispo?"primary":""}" data-relvoir="${S.store}|${r.id}" title="${dispo?"Lire le PDF":"PDF pas encore en ligne"}">📄 Voir</button></td><td><button class="btn small" data-delrel="${r.id}">Supprimer</button></td></tr>`}).join("")}
   </tbody></table></div>`:`<div class="empty-state small">Aucun relevé ${y} pour ${esc(storeNom())}.<br><small>Les relevés arrivent tout seuls depuis le portable de la comptable, ou avec « Importer des relevés » dans BANQUE.</small></div>`}</div>
+  ${A.length?`<details class="panel" style="margin-top:16px;padding:10px 14px"><summary><b>Autres documents lus comme des relevés (${A.length})</b> <span class="small muted">— factures pro, échelles de compte… sans soldes</span></summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">Mois</th><th class="l">Période</th><th class="l">Fichier</th><th>Opérations</th><th></th><th></th></tr></thead><tbody>
+    ${A.map(r=>`<tr><td class="l">${esc(kLbl(r.k))}</td><td class="l">${frDate(r.debut)} → ${frDate(r.fin)}</td><td class="l small">${esc(r.fichier||"")}</td><td>${r.n||0}</td><td><button class="btn small" data-relvoir="${S.store}|${r.id}">📄 Voir</button></td><td><button class="btn small" data-delrel="${r.id}">Supprimer</button></td></tr>`).join("")}</tbody></table></div></details>`:""}
   <p class="note">Les PDF sont mis en ligne <b>chiffrés</b> par le portable de la comptable : seuls les comptes GESCOUNT peuvent les ouvrir, et rien n'apparaît dans l'explorateur Windows des PC du magasin.</p>`}
 async function ouvrirReleve(mag,id){const r=STORE[mag].releves[id];if(!r)return;const k=relMois(r);
   const ov=document.createElement("div");ov.className="jover";ov.id="jover";
