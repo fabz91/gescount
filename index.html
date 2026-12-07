@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="22">
+<meta name="gc-version" content="23">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=22,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=23,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1273,6 +1273,11 @@ function dosBandeau(k){const P=dosReg(k);if(!PC||!P||!P.dossier||!P.magasin)retu
   return `<div class="note">🔄 Lecture automatique des ${DOS[k].nom} sur ce PC : <b>${esc(P.dossier)}</b> → ${esc(storeNom(P.magasin))}. ${esc(DOS[k].msg||"")}</div>`}
 
 
+// v23 : le programme (main.js jusqu'au kit GES 1.0.8) ne renvoie pas le dossier des justificatifs dans posteGet : la page le relit elle-même
+// (dossierSet avec un objet vide renvoie le réglage enregistré sans le changer). Avant, le dossier choisi ne s'affichait pas et n'était jamais lu.
+async function posteLire(){const p=await window.api.posteGet();
+  if(p&&!p.justificatifs&&window.api.dossierSet){try{const j=await window.api.dossierSet("justificatifs",{});if(j&&j.dossier)p.justificatifs=j}catch(e){}}
+  return p}
 /* v22 : ================= LECTEUR COMMUN DES DOCUMENTS GES =================
    Lit, par des règles écrites (pas d'IA), les factures et avoirs du cloud de la comptable.
    Entrée : lignes d'un PDF (fonction lignes() de pdf.js, par page), chemin relatif du fichier (dossiers de la comptable).
@@ -1855,18 +1860,18 @@ document.addEventListener("click",async e=>{
   if(ds.go){S.tab=ds.go;if(ds.gofilt){if(/^doc:/.test(ds.gofilt))S.docF=ds.gofilt.slice(4);else S.opFilt=ds.gofilt}S.ficheEmp=null;render();scrollTo(0,0);return}
   if(ds.theme){setTheme(ds.theme);return}
   if(ds.verrou){try{localStorage.setItem(LSP+"verrou",ds.verrou)}catch(_){};renderModal();toast("Verrouillage après "+ds.verrou+" min sans activité");return}
-  if(ds.postedem){const on=ds.postedem==="1";try{await window.api.posteDemarrage(on);S.poste=await window.api.posteGet();toast(on?"GESCOUNT s'ouvrira en petite icône au démarrage de Windows":"GESCOUNT ne s'ouvrira plus au démarrage")}catch(e){toast("Réglage impossible")}renderModal();return}
+  if(ds.postedem){const on=ds.postedem==="1";try{await window.api.posteDemarrage(on);S.poste=await posteLire();toast(on?"GESCOUNT s'ouvrira en petite icône au démarrage de Windows":"GESCOUNT ne s'ouvrira plus au démarrage")}catch(e){toast("Réglage impossible")}renderModal();return}
   if(ds.posteauto){const on=ds.posteauto==="1";
     if(on&&!(S.poste&&S.poste.connexionAuto)){if(!await askConfirm("Connexion automatique sur ce PC ?\n\nGESCOUNT s'ouvrira sans mot de passe au démarrage de cette session Windows et travaillera en fond (relevés, synchronisation). L'écran restera verrouillé.\n\nÀ faire seulement si cette session Windows a un mot de passe et que les employés n'y ont pas accès.","Activer"))return;
       try{await window.api.connexionAutoSet(AUTH.email,AUTH.pw);toast("Connexion automatique activée sur ce PC")}catch(e){toast(e.message||"Impossible sur ce PC")}}
     else if(!on){try{await window.api.connexionAutoSet("");toast("Connexion automatique arrêtée")}catch(e){}}
-    S.poste=await window.api.posteGet();renderModal();return}
+    S.poste=await posteLire();renderModal();return}
   if(ds.dosmag){const av=dosReg(ds.k);if(av&&av.magasin!==ds.dosmag)try{rawSave("gescount-"+ds.k+"-vus","{}")}catch(e){} /* autre magasin : tout le dossier est relu pour lui */
-    await window.api.dossierSet(ds.k,{magasin:ds.dosmag});S.poste=await window.api.posteGet();renderModal();dosAuto(ds.k);return}
+    await window.api.dossierSet(ds.k,{magasin:ds.dosmag});S.poste=await posteLire();renderModal();dosAuto(ds.k);return}
   if(ds.dosact){const k=ds.k;
-    if(ds.dosact==="choisir"){const v=await window.api.dossierChoisir(k);if(v){if(!v.magasin)await window.api.dossierSet(k,{magasin:S.store});S.poste=await window.api.posteGet();renderModal();dosAuto(k)}}
+    if(ds.dosact==="choisir"){const v=await window.api.dossierChoisir(k);if(v){if(!v.magasin)await window.api.dossierSet(k,{magasin:S.store});S.poste=await posteLire();renderModal();dosAuto(k)}}
     else if(ds.dosact==="lire")dosAuto(k);
-    else if(ds.dosact==="stop"&&await askConfirm("Arrêter la lecture automatique des "+DOS[k].nom+" sur ce PC ?\nCe qui a déjà été importé reste dans GESCOUNT.","Arrêter")){await window.api.dossierSet(k,null);S.poste=await window.api.posteGet();DOS[k].msg="";renderModal()}
+    else if(ds.dosact==="stop"&&await askConfirm("Arrêter la lecture automatique des "+DOS[k].nom+" sur ce PC ?\nCe qui a déjà été importé reste dans GESCOUNT.","Arrêter")){await window.api.dossierSet(k,null);S.poste=await posteLire();DOS[k].msg="";renderModal()}
     return}
   if(ds.panel){S.modalPanel=S.modalPanel===ds.panel?null:ds.panel;renderModal();return}
   if(ds.empf){S.empFilt=ds.empf;render();return}
@@ -1922,7 +1927,7 @@ document.addEventListener("change",e=>{const t=e.target,ds=t.dataset;
   if(t.id==="relFile"){const f=[...t.files];t.value="";if(f.length)importRel(f);return}
   if(t.id==="bulFile"){const f=[...t.files];t.value="";if(f.length)importBul(f);return}
   if(t.id==="opPole"){S.opPole=t.value;render();return}
-  if(ds.dosdepuis){const k=ds.dosdepuis;window.api.dossierSet(k,{depuis:t.value||""}).then(async()=>{S.poste=await window.api.posteGet();toast(t.value?DOS[k].nom+" importés à partir de "+kLbl(t.value).toLowerCase():"Tous les fichiers seront importés")});return}
+  if(ds.dosdepuis){const k=ds.dosdepuis;window.api.dossierSet(k,{depuis:t.value||""}).then(async()=>{S.poste=await posteLire();toast(t.value?DOS[k].nom+" importés à partir de "+kLbl(t.value).toLowerCase():"Tous les fichiers seront importés")});return}
   if(ds.interim){const v=parseNum(t.value);if(Number.isNaN(v)){toast("Montant non reconnu");return}change(x=>{x.interim=x.interim||{};if(v==null)delete x.interim[ds.interim];else x.interim[ds.interim]=v});toast(v==null?"Intérim : montant du relevé bancaire":"Intérim enregistré");return}
   if(ds.ca){const v=parseNum(t.value);if(Number.isNaN(v)){toast("Montant non reconnu");return}change(x=>{if(v==null)delete x.ca[ds.ca];else x.ca[ds.ca]=v});return}
   if(ds.polenom){const id=ds.polenom,v=t.value.trim();if(v)change(x=>{x.poles[id].nom=v});return}
@@ -1969,7 +1974,7 @@ if(PC&&window.api.updateCheck){let last=0;const auto=()=>{if(Date.now()-last<600
   setInterval(()=>{const n=new Date(),dd=n.toDateString();if(n.getHours()>=H&&fait!==dd){fait=dd;soir=true}if(soir)soirGo()},60000)}
 window.GESCOUNT={sync:SYNC,store:STORE,S,parseReleve,parseBulletin,parseCsv,lignes,render,tiers,classer,parseJustif,rappro,enregistrerJustifs,ouvrirJustifs,envoiJustifs,norm,pdfPages,enregistrerReleve,opsAll,salaireAuto,etatJustif,change,JB,RB,hideLock,nettoyerFauxReleves,interim,masseTot,relMois}; // pour le diagnostic et les tests
 showLock("");render();
-if(PC&&window.api.posteGet)(async()=>{try{S.poste=await window.api.posteGet()}catch(e){S.poste=null}
+if(PC&&window.api.posteGet)(async()=>{try{S.poste=await posteLire()}catch(e){S.poste=null}
   try{if(window.api.dossierLister){await window.api.dossierLister("justificatifs");S.justifOk=true}}catch(e){S.justifOk=false}
   if(window.api.onLock)window.api.onLock(()=>{if(!S.locked)lock()});
   if(S.poste&&S.poste.connexionAuto){const c=await window.api.connexionAutoGet().catch(()=>null);

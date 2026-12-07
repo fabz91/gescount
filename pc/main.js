@@ -119,7 +119,7 @@ ipcMain.handle('gc:updateReset', async () => {
 function demarrageSet(on) { try { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--cache'] }); } catch (e) { /* hors Windows */ } }
 ipcMain.handle('gc:posteGet', async () => {
   const p = poste(), c = p.connexionAuto;
-  return { demarrage: !!p.demarrage, connexionAuto: !!(c && c.data), connexionEmail: c && c.email || '', releves: p.releves || null, bulletins: p.bulletins || null, enFond, chiffrementDispo: safeStorage.isEncryptionAvailable() };
+  return { demarrage: !!p.demarrage, connexionAuto: !!(c && c.data), connexionEmail: c && c.email || '', releves: p.releves || null, bulletins: p.bulletins || null, justificatifs: p.justificatifs || null, enFond, chiffrementDispo: safeStorage.isEncryptionAvailable() };
 });
 ipcMain.handle('gc:posteDemarrage', async (e, on) => { const p = poste(); p.demarrage = !!on; posteSave(p); demarrageSet(on); return true; });
 // Mot de passe gardé par Windows (DPAPI) : seule cette session Windows peut le relire.
