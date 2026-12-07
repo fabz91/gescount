@@ -1,1 +1,1 @@
-{"version": 21, "note": "Factures pro et échelles de compte ne sont plus lues comme des relevés ; faux relevés et leurs opérations supprimés ; extraits relus une fois"}
+{"version": 22, "note": "Lecture commune des documents de la comptable : factures et avoirs de tous les fournisseurs (règles écrites), onglet DOCUMENTS, rapprochement des factures avec la banque"}
