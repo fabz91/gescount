@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="20">
+<meta name="gc-version" content="21">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -546,7 +546,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=20,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=21,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -671,7 +671,7 @@ async function login(email,pw){
   }
   const first=!AUTH.key;AUTH.email=email;AUTH.pw=pw;AUTH.key=key;
   if(online){setSession(online);rawSave("gescount-compte",JSON.stringify({email,check:await encTxt(key,"GESCOUNT-OK")}))}
-  if(first){await loadLocal();SYNC.start();setTimeout(()=>autoDossiers(),3000)}
+  if(first){await loadLocal();SYNC.start();setTimeout(()=>autoDossiers(),3000);setTimeout(()=>{if(nettoyerFauxReleves())render()},12000)}
   else if(!AUTH.token)refreshSession().then(ok=>{if(ok)SYNC.start()});
 }
 async function unlock(email,pw){email=String(email||"").trim().toLowerCase();
@@ -1138,7 +1138,7 @@ function parseBulletin(items,dd){const L=lignes(items),T=L.map(l=>l.text).join("
 
 async function lireFichiers(files,kind){const out=[];
   for(const f of files){const buf=await f.arrayBuffer();
-    try{if(kind==="rel"){if(/\.pdf$/i.test(f.name)||f.type==="application/pdf"){const keep=new Uint8Array(buf.slice(0));const P=await pdfPages(buf);const r=parseReleve(P,f.name);if(!r.ops.length)r.err="aucune opération trouvée";r.buf=keep;out.push(r)}
+    try{if(kind==="rel"){if(/\.pdf$/i.test(f.name)||f.type==="application/pdf"){const keep=new Uint8Array(buf.slice(0));const P=await pdfPages(buf);const r=parseReleve(P,f.name);if(!r.ops.length)r.err="aucune opération trouvée";else if(r.soldeDebut==null&&r.soldeFin==null){r.err="pas un extrait de compte (aucun solde)";r.ops=[]}r.buf=keep;out.push(r)}
         else{let t=new TextDecoder("utf-8").decode(buf);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(buf);out.push(parseCsv(t,f.name))}}
       else{const P=await pdfPages(buf);P.forEach((items,i)=>{const r=parseBulletin(items);if(r.brut==null&&r.net==null)return;out.push({...r,fichier:f.name,page:i+1,pages:P.length,ok:true})})}}
     catch(e){console.error(e);out.push(kind==="rel"?{fichier:f.name,ops:[],err:"lecture impossible"}:{fichier:f.name,page:1,pages:1,ok:false,nomLu:"(PDF illisible)"})}}
@@ -1206,6 +1206,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     if(L.err){D0.msg=L.err==="absent"?"⚠️ Dossier introuvable : "+L.root+" (cloud pas encore synchronisé ?)":"Dossier non choisi";return}
     const vus=dosVus(k),J=dosJournal();let nf=0,nb=0,nlu=0,nrej=0,nj=0;const lot=[];
     if(k==="bulletins")for(const key of Object.keys(vus))if(bulVer(key.split("|")[0].split("/").pop())>1&&!/\(version\)|reprise/.test(vus[key]))vus[key]="reprise"; // v13 : bulletins « V2 » lus avant la correction
+    if(k==="releves"&&!rawLoad("gescount-releves-v20")){for(const key of Object.keys(vus))if(/^importé le/.test(vus[key]))vus[key]="reprise";rawSave("gescount-releves-v20","1")} // v20 : tout relire une fois après le nettoyage des faux relevés
     if(k==="releves"){const bad=new Set(Object.values(STORE[P.magasin].releves).filter(r=>r.auto&&r.controle==="ecart").map(r=>r.fichier)); // v12 : relevés avec un écart relus une fois (lecture corrigée)
       for(const key of Object.keys(vus))if(/^importé le/.test(vus[key])&&!/reprise/.test(vus[key])&&bad.has(key.split("|")[0].split("/").pop()))vus[key]="reprise";
       // v18 : relevés déjà importés sans chemin (avant la v18, ou importés à la main) : on retrouve leur PDF dans le dossier par le nom du fichier
@@ -1223,7 +1224,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
         if(k==="releves"){let r,pages=null;
           if(/\.pdf$/i.test(nom)){pages=await pdfPages(data);r=parseReleve(pages,nom)}
           else{let t=new TextDecoder("utf-8").decode(data);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(data);r=parseCsv(t,nom)}
-          if(!r||!r.ops||!r.ops.length){if(!(pages&&justif(pages,nom,fl.rel,key)))vus[key]="pas un relevé#"+LECT_V;continue}
+          if(!r||!r.ops||!r.ops.length||(pages&&r.soldeDebut==null&&r.soldeFin==null)){if(!(pages&&justif(pages,nom,fl.rel,key)))vus[key]="pas un relevé#"+LECT_V;continue} // v20 : sans « SOLDE … AU » (facture pro, échelle de compte…) ce n'est pas un relevé
           if(P.depuis&&r.fin&&r.fin.slice(0,7)<P.depuis){vus[key]="avant "+P.depuis+"#"+LECT_V;continue}
           const n=enregistrerReleve(r,P.magasin,fl.rel);nf++;nb+=n;vus[key]="importé le "+todayISO()+(rep12?" (reprise)":"");
           J.unshift({le:new Date().toISOString(),type:k,fichier:nom,magasin:P.magasin,txt:n+" opération(s)"+(r.controle==="ok"?" ✓":r.controle?" ⚠️ écart "+e2(r.ecart):"")})}
@@ -1244,7 +1245,12 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     if((nf||nj)&&!S.locked)toast(D0.msg)}
   catch(e){console.error(e);D0.msg="⚠️ Lecture impossible : "+(e.message||e)}
   finally{D0.busy=false;if(S.modal)renderModal();schedule();if(D0.again){D0.again=false;setTimeout(()=>dosAuto(k),50)}else if(k==="releves")setTimeout(envoiReleves,200)}}
-async function autoDossiers(){await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs();await envoiReleves()}
+// v20 : « Facture pro », « Echelle de compte »… lus par erreur comme des relevés (PDF sans soldes) : supprimés avec leurs opérations
+function nettoyerFauxReleves(){if(!AUTH.key)return 0;let n=0;
+  for(const m of MAGS){const d=STORE[m.id],ids=Object.entries(d.releves).filter(([,r])=>r.soldeDebut==null&&r.soldeFin==null&&/\.pdf$/i.test(r.fichier||"")).map(([id])=>id);if(!ids.length)continue;
+    const set=new Set(ids);n+=ids.length;change(x=>{for(const id of ids)delete x.releves[id];for(const [k,o] of Object.entries(x.ops))if(set.has(o.releve))delete x.ops[k]},m.id)}
+  return n}
+async function autoDossiers(){nettoyerFauxReleves();await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs();await envoiReleves()}
 setInterval(autoDossiers,15*60000);
 function dosHtml(k){const P=dosReg(k)||{},D0=DOS[k],J=dosJournal().filter(j=>j.type===k).slice(0,6);
   return `<div class="rinfo">GESCOUNT lit ce dossier au démarrage puis toutes les 15 minutes, même verrouillé ou en petite icône, et range chaque nouveau ${k==="releves"?"relevé":"bulletin"} dans le magasin choisi${k==="bulletins"?" (salarié reconnu par son nom, ou créé)":""}. Les fichiers ne sont jamais modifiés.
@@ -1664,7 +1670,7 @@ if(PC&&window.api.updateCheck){let last=0;const auto=()=>{if(Date.now()-last<600
       if(r.status==="new"){await Promise.all(Object.values(SAVEQ));await new Promise(f=>setTimeout(f,2000));const x=await window.api.updateApply(majUrl());if(x.status==="done")return;soir=true}}catch(e){soir=true}
     S.majBusy=false};
   setInterval(()=>{const n=new Date(),dd=n.toDateString();if(n.getHours()>=H&&fait!==dd){fait=dd;soir=true}if(soir)soirGo()},60000)}
-window.GESCOUNT={sync:SYNC,store:STORE,S,parseReleve,parseBulletin,parseCsv,lignes,render,tiers,classer,parseJustif,rappro,enregistrerJustifs,ouvrirJustifs,envoiJustifs,norm,pdfPages,enregistrerReleve,opsAll,salaireAuto,etatJustif,change,JB,RB,hideLock,interim,masseTot,relMois}; // pour le diagnostic et les tests
+window.GESCOUNT={sync:SYNC,store:STORE,S,parseReleve,parseBulletin,parseCsv,lignes,render,tiers,classer,parseJustif,rappro,enregistrerJustifs,ouvrirJustifs,envoiJustifs,norm,pdfPages,enregistrerReleve,opsAll,salaireAuto,etatJustif,change,JB,RB,hideLock,nettoyerFauxReleves,interim,masseTot,relMois}; // pour le diagnostic et les tests
 showLock("");render();
 if(PC&&window.api.posteGet)(async()=>{try{S.poste=await window.api.posteGet()}catch(e){S.poste=null}
   try{if(window.api.dossierLister){await window.api.dossierLister("justificatifs");S.justifOk=true}}catch(e){S.justifOk=false}
