@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="18">
+<meta name="gc-version" content="19">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -546,7 +546,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=18,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=19,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -779,7 +779,9 @@ const cout=b=>b.cout!=null&&b.cout!==""?+b.cout:(b.brut||0)+(b.chargesPat||0);
 function masse(d,k){const L=bulsOf(d,k);return{n:L.length,cout:sum(L,cout),brut:sum(L,b=>b.brut||0),net:sum(L,b=>b.net||0),pat:sum(L,b=>b.chargesPat||0),sal:sum(L,b=>b.chargesSal||0),primes:sum(L,b=>b.primes||0),hsup:sum(L,b=>b.hsup||0)}}
 // v18 : intérim du mois = montant saisi (d.interim[k]) sinon total des paiements du pôle « Intérim » sur le relevé du mois
 function interimBanque(d,k){return -sum(opsMois(d,k).filter(o=>o.pole==="interim"),o=>o.montant)}
-function interim(d,k){const s=d.interim&&d.interim[k];if(s!=null&&s!=="")return{v:+s,src:"saisi"};const b=interimBanque(d,k);return b?{v:b,src:"banque"}:{v:0,src:""}}
+// v19 : le relevé donne du TTC ; l'intérim est compté HT (TTC ÷ 1,2) pour être comparable au CA HT et aux comptes du comptable. Un montant saisi est déjà HT.
+const TVA_INTERIM=1.2;
+function interim(d,k){const s=d.interim&&d.interim[k];if(s!=null&&s!=="")return{v:+s,src:"saisi"};const b=interimBanque(d,k);return b?{v:Math.round(b/TVA_INTERIM*100)/100,ttc:b,src:"banque"}:{v:0,src:""}}
 function masseTot(d,k){const M=masse(d,k),I=interim(d,k);return{...M,interim:I.v,interimSrc:I.src,tot:M.cout+I.v}}
 function anc(e){if(!e.entree)return"—";const m=Math.max(0,(new Date().getFullYear()-+e.entree.slice(0,4))*12+(new Date().getMonth()+1-+e.entree.slice(5,7)));return m<12?m+" mois":Math.floor(m/12)+" an"+(m>=24?"s":"")+(m%12?" "+(m%12)+" m":"")}
 function lastBul(d,empId,before){return bulsOf(d).filter(b=>b.emp===empId&&(!before||b.mois<=before)).sort((a,b)=>a.mois<b.mois?1:-1)[0]||null}
@@ -893,7 +895,7 @@ function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(
   const filt=e=>S.empFilt==="tous"||(S.empFilt==="actifs"?empActif(e):!empActif(e));
   const L=all.filter(e=>filt(e)||B.some(b=>b.emp===e.id)).sort((a,b)=>empNom(a).localeCompare(empNom(b)));
   const ms=Array.from({length:12},(_,i)=>kAdd(k,i-11)),mm=ms.map(x=>masseTot(d,x));
-  const iSrc=I.src==="saisi"?"montant saisi"+(ib?" (banque : "+e0(ib)+")":""):I.src==="banque"?"payé sur le relevé (pôle Intérim)":"rien de payé ce mois-ci";
+  const iSrc=I.src==="saisi"?"montant HT saisi"+(ib?" (banque : "+e0(ib)+" TTC)":""):I.src==="banque"?"HT = "+e0(ib)+" TTC payés ÷ 1,2 (relevé)":"rien de payé ce mois-ci";
   return `${periode(`<span class="sp"></span><button class="btn primary" data-act="bulPdf">📄 Importer des bulletins (PDF)</button><button class="btn" data-act="newBul">+ Bulletin à la main</button>`)}
   <input type="file" id="bulFile" accept="application/pdf,.pdf" multiple hidden>
   ${dosBandeau("bulletins")}
@@ -902,7 +904,7 @@ function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(
     <div class="kpi hl"><span class="lbl">Masse salariale totale</span><span class="v">${e0(M.tot)}</span><span class="d">salariés ${e0(M.cout)} + intérim ${e0(M.interim)} · ${evoHtml(evo(M.tot,Mp.tot),true)} vs ${MC[+kp.slice(5,7)-1]}</span></div>
     <div class="kpi"><span class="lbl">Total brut</span><span class="v">${e0(M.brut)}</span><span class="d">net à payer ${e0(M.net)}${M.primes||M.hsup?" · primes "+e0(M.primes)+" · h. sup. "+e0(M.hsup):""}</span></div>
     <div class="kpi"><span class="lbl">Charges patronales</span><span class="v">${e0(M.pat)}</span><span class="d">${M.brut?pct(M.pat/M.brut)+" du brut":"—"}</span></div>
-    <div class="kpi"><span class="lbl">Intérim</span><input class="kpin" data-interim="${k}" inputmode="decimal" value="${f2(d.interim&&d.interim[k])}" placeholder="${ib?f2(ib):"à saisir"}"><span class="d">${esc(iSrc)}</span></div>
+    <div class="kpi"><span class="lbl">Intérim (HT)</span><input class="kpin" data-interim="${k}" inputmode="decimal" value="${f2(d.interim&&d.interim[k])}" placeholder="${ib?f2(Math.round(ib/TVA_INTERIM*100)/100):"HT à saisir"}"><span class="d">${esc(iSrc)}</span></div>
     <div class="kpi"><span class="lbl">CA HT du mois</span><input class="kpin" id="caIn" data-ca="${k}" inputmode="decimal" value="${f2(ca)}" placeholder="à saisir"><span class="d">masse / CA : <b>${M.tot&&ca?pct(M.tot/ca):"—"}</b></span></div>
     <div class="kpi"><span class="lbl">Effectif</span><span class="v">${nA}</span><span class="d">en poste · ${B.length} bulletin${B.length>1?"s":""} ce mois</span></div>
   </div>
@@ -916,7 +918,7 @@ function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(
         ${b?`<td>${f2(b.heures)}</td><td>${e2(b.brut)}</td><td>${e2(b.net)}</td><td>${f2(b.chargesPat)}</td><td><b>${e2(cout(b))}</b></td><td>${evoHtml(p?evo(cout(b),cout(p)):null,true)}</td>`:`<td colspan="6" class="muted small" style="text-align:center">pas de bulletin en ${MOIS[S.month].toLowerCase()}</td>`}
         <td title="${c?esc("Solde du "+c.src):"Pas encore de bulletin avec les congés"}">${c?n2.format(c.solde).replace(",00","")+" j":"—"}</td><td class="l">${w.length?`<span class="pill warnp">${esc(w.join(" · "))}</span>`:""}</td>
         <td class="nowrap">${b?`<button class="btn small" data-editbul="${b.id}" title="Modifier le bulletin">✎</button>`:`<button class="btn small" data-newbulemp="${e.id}" title="Saisir le bulletin de ce mois">+ bulletin</button>`} <button class="btn small danger" data-delemp="${e.id}" title="Supprimer ce salarié">🗑</button></td></tr>`}).join("")}
-    <tr><td class="l"><b>Intérim</b><div class="small muted">${esc(iSrc)}</div></td><td class="l">Intérim</td><td></td><td colspan="4"></td><td><b>${I.v?e2(I.v):"—"}</b></td><td>${evoHtml(I.v&&Ip.v?evo(I.v,Ip.v):null,true)}</td><td></td><td></td><td></td></tr>
+    <tr><td class="l"><b>Intérim (HT)</b><div class="small muted">${esc(iSrc)}</div></td><td class="l">Intérim</td><td></td><td colspan="4"></td><td><b>${I.v?e2(I.v):"—"}</b></td><td>${evoHtml(I.v&&Ip.v?evo(I.v,Ip.v):null,true)}</td><td></td><td></td><td></td></tr>
     <tr class="tot"><td class="l" colspan="3">TOTAL (${B.length} bulletin${B.length>1?"s":""}${I.v?" + intérim":""})</td><td>${f2(sum(B,b=>b.heures||0))}</td><td>${e2(M.brut)}</td><td>${e2(M.net)}</td><td>${f2(M.pat)}</td><td>${e2(M.tot)}</td><td>${evoHtml(evo(M.tot,Mp.tot),true)}</td><td></td><td></td><td></td></tr>
   </tbody></table></div>`:`<div class="empty-state">Aucun salarié ici.${dernierMois(d,"bul")&&!B.length?"<br>"+voirMois(dernierMois(d,"bul"),"Voir le dernier mois importé : "+kLbl(dernierMois(d,"bul")).toLowerCase()+" ›"):""}<br><small>Ajoutez-les avec « + Nouveau salarié », ou importez des bulletins de paie : les salariés sont créés automatiquement.</small></div>`}</div>
   ${M.cout?`<div class="panel" style="margin-top:16px"><div class="band">Décomposition du coût des salariés — ${MOIS[S.month]}</div>${(()=>{const cs=M.sal||Math.max(0,M.brut-M.net),aut=M.brut-M.net-cs;const parts=[["Net versé aux salariés",M.net,C1],["Charges salariales",cs,"#f5a524"],...(Math.abs(aut)>=1?[[aut>0?"Acomptes, impôt et autres retenues":"Remboursements (transport…)",Math.abs(aut),C3]]:[]),["Charges patronales",M.pat,C2]],T=parts.reduce((s,p)=>s+p[1],0)||1;
