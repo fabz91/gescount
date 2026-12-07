@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="17">
+<meta name="gc-version" content="18">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -439,6 +439,16 @@ table.ops td{vertical-align:middle}
 .jdot:hover{border-color:var(--fg,#000)}
 td.nowrap{white-space:nowrap}
 .jover{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;justify-content:center;align-items:flex-start;padding:30px 16px;overflow:auto}
+/* v18 : onglet RELEVÉS */
+.rgrid td,.rgrid th{text-align:center;padding:4px 3px}.rgrid td.l{text-align:left;font-weight:800;padding-right:10px}
+.rcell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:58px;height:46px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font:700 12px var(--body);color:var(--muted);line-height:1.2;margin:auto}
+button.rcell{cursor:pointer}button.rcell:hover{border-color:var(--fg)}
+.rcell.ok{background:var(--good-soft);color:var(--good);border-color:var(--good)}.rcell.ecart{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.rcell.manq{background:transparent;color:var(--bad);border:1px dashed var(--bad)}.rcell.fut,.rcell.vide{border-style:dotted;opacity:.55}
+.rcell .s{font-weight:500;font-size:10.5px}
+.jbox.rview{max-width:980px}.rvpages{overflow:auto;max-height:calc(100vh - 170px);background:#8a8f8c;padding:10px;border-radius:8px}
+.rvpages canvas{display:block;margin:0 auto 10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.rvbtns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .jbox{background:var(--surface,#fff);color:var(--fg,#18231b);border-radius:12px;max-width:760px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 .jtop{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}.jtop .jdot{cursor:default;margin-top:4px}.jop{flex:1;min-width:0}.jop .small{word-break:break-word}
 .jbox .x,.jbigin .x{border:none;background:none;font-size:18px;cursor:pointer;color:var(--muted)}
@@ -496,8 +506,8 @@ details.note summary{cursor:pointer;font-weight:700}
 <nav class="tabs" role="tablist">
     <button role="tab" data-tab="bord">Tableau de bord</button>
     <button role="tab" data-tab="emp">Salariés</button>
-    <button role="tab" data-tab="sal">Salaires</button>
     <button role="tab" data-tab="banque">Banque</button>
+    <button role="tab" data-tab="rel">Relevés</button>
     <button role="tab" data-tab="ana">Analyses</button>
 </nav>
 <div class="menu" id="storeMenu" role="menu" hidden></div>
@@ -536,19 +546,21 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=17,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=18,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
 const CONTRATS=["CDI","CDD","Apprentissage","Contrat pro","Étudiant","Intérim","Autre"];
-const POLES0=[["march","Marchandises"],["sal","Salaires"],["soc","Charges sociales"],["loyer","Loyer et charges"],["energ","Énergie"],["impot","Impôts et taxes"],["banque","Frais bancaires"],["assur","Assurances"],["entret","Entretien et réparations"],["tel","Téléphone et informatique"],["transp","Transport"],["emprunt","Emprunts"],["recet","Recettes"],["virint","Virements internes"],["autre","Autres"]];
+const POLES0=[["march","Marchandises"],["sal","Salaires"],["soc","Charges sociales"],["loyer","Loyer et charges"],["energ","Énergie"],["impot","Impôts et taxes"],["banque","Frais bancaires"],["assur","Assurances"],["entret","Entretien et réparations"],["tel","Téléphone et informatique"],["transp","Transport"],["emprunt","Emprunts"],["interim","Intérim"],["recet","Recettes"],["virint","Virements internes"],["autre","Autres"]];
 const REGLES0=[["URSSAF","soc"],["MALAKOFF","soc"],["AG2R","soc"],["KLESIA","soc"],["HUMANIS","soc"],["AUDIENS","soc"],["PREVOYANCE","soc"],["MUTUELLE","soc"],["DGFIP","impot"],["IMPOT","impot"],["TRESOR PUBLIC","impot"],["CFE","impot"],["EDF","energ"],["ENGIE","energ"],["TOTALENERGIES","energ"],["TOTAL ENERGIES","energ"],["ORANGE","tel"],["SFR","tel"],["BOUYGUES","tel"],["FREE","tel"],["AXA","assur"],["ALLIANZ","assur"],["MMA","assur"],["GENERALI","assur"],["MAAF","assur"],["FRAIS","banque"],["COMMISSION","banque"],["COTIS","banque"],["AGIOS","banque"],["INTERETS","banque"],["DIAPAR","march"],["CARREFOUR","march"],["REMISE CB","recet"],["REMISE CARTE","recet"],["REMISE CARTES","recet"],["VERSEMENT ESPECES","recet"],["ECHEANCE PRET","emprunt"],["ECH PRET","emprunt"],["REMBOURSEMENT PRET","emprunt"],["SALAIRE","sal"],["PAIE","sal"]];
 // v8 : ajoutées d'après un vrai relevé Banque Populaire (ajoutées aussi aux magasins déjà créés, une seule fois)
 const REGLES2=[["GAB","recet"],["EUROVIREMENT","recet"],["EDENRED","recet"],["PLUXEE","recet"],["UP COOP","recet"],["UBER PAYMENTS","recet"],["LCR DOMICILIEE","march"],["GAZELENERGIE","energ"],["ECHEANCE PRET","emprunt"],["REMISE CHEQUES","recet"],["DIRECTION GENE","impot"],["BPCE VIE","assur"],["BRINKS","banque"],["COMMISSIONS","banque"]];
+// v18 : intérim (agences vues dans le cloud de la comptable : Clamart Poly, Ebara Services)
+const REGLES3=[["INTERIM","interim"],["CLAMART POLY","interim"],["EBARA","interim"]];
 
 const S={store:"bredis",tab:"bord",year:new Date().getFullYear(),month:new Date().getMonth(),modal:false,modalPanel:null,
   empFilt:"actifs",editEmp:null,ficheEmp:null,editBul:null,bulImport:null,relImport:null,opFilt:"tout",opPole:"",opText:"",showRegles:false,editConge:null,locked:true};
-try{S.tab=localStorage.getItem(LSP+"tab")||"bord";if(!["bord","emp","sal","banque","ana"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
+try{S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","ana"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
 
 /* ---------- outils ---------- */
 const $=s=>document.querySelector(s);
@@ -600,10 +612,14 @@ async function encTxt(key,txt){const iv=crypto.getRandomValues(new Uint8Array(12
 async function decTxt(key,j){const o=JSON.parse(j);if(!o||o.gescount!=="chiffre")throw new Error("format");return td.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(o.iv)},key,unb64(o.ct)))}
 
 /* ---------- données ---------- */
-function newD(){return{employes:{},bulletins:{},ops:{},releves:{},conges:{},ca:{},justifs:{},
-  poles:Object.fromEntries(POLES0.map(([id,nom],i)=>[id,{nom,ordre:i}])),regles:Object.fromEntries([...REGLES0.map(([m,p],i)=>["r"+i,{motif:m,pole:p}]),...REGLES2.map(([m,p],i)=>["r2_"+i,{motif:m,pole:p}])]),reglesV:2}}
+function newD(){return{employes:{},bulletins:{},ops:{},releves:{},conges:{},ca:{},justifs:{},interim:{},
+  poles:Object.fromEntries(POLES0.map(([id,nom],i)=>[id,{nom,ordre:i}])),regles:Object.fromEntries([...REGLES0.map(([m,p],i)=>["r"+i,{motif:m,pole:p}]),...REGLES2.map(([m,p],i)=>["r2_"+i,{motif:m,pole:p}]),...REGLES3.map(([m,p],i)=>["r3_"+i,{motif:m,pole:p}])]),reglesV:3}}
 function norm(d){const n=newD(),o=d&&typeof d==="object"?d:{};for(const k of Object.keys(n))if(o[k]&&typeof o[k]==="object"&&!Array.isArray(o[k]))n[k]=o[k];
-  if(o.regles){n.reglesV=o.reglesV||1;if(n.reglesV<2){REGLES2.forEach(([m,p],i)=>{if(!Object.values(n.regles).some(x=>nk(x.motif)===nk(m)))n.regles["r2_"+i]={motif:m,pole:p}});n.reglesV=2}}
+  if(o.regles){n.reglesV=o.reglesV||1;if(n.reglesV<2){REGLES2.forEach(([m,p],i)=>{if(!Object.values(n.regles).some(x=>nk(x.motif)===nk(m)))n.regles["r2_"+i]={motif:m,pole:p}});n.reglesV=2}
+    if(n.reglesV<3){if(!n.poles.interim)n.poles.interim={nom:"Intérim",ordre:10.5}; // v18 : pôle Intérim + règles, opérations d'intérim déjà importées reclassées
+      REGLES3.forEach(([m,p],i)=>{if(!Object.values(n.regles).some(x=>nk(x.motif)===nk(m)))n.regles["r3_"+i]={motif:m,pole:p}});
+      for(const o of Object.values(n.ops))if(o&&o.montant<0&&(!o.pole||o.pole==="autre"||o.pole==="sal")&&REGLES3.some(([m])=>(" "+nk(o.lib)+" ").includes(" "+m+" ")))o.pole="interim";
+      n.reglesV=3}}
   return n}
 const STORE={};MAGS.forEach(m=>STORE[m.id]=newD());
 const META={};const meta=id=>META[id]||(META[id]={rev:0,dirty:false,base:null,cnt:0});
@@ -761,6 +777,10 @@ const empActif=e=>e.actif!==false&&!(e.sortie&&e.sortie<todayISO());
 const bulsOf=(d,k)=>Object.entries(d.bulletins).filter(([,b])=>!k||b.mois===k).map(([id,b])=>({id,...b}));
 const cout=b=>b.cout!=null&&b.cout!==""?+b.cout:(b.brut||0)+(b.chargesPat||0);
 function masse(d,k){const L=bulsOf(d,k);return{n:L.length,cout:sum(L,cout),brut:sum(L,b=>b.brut||0),net:sum(L,b=>b.net||0),pat:sum(L,b=>b.chargesPat||0),sal:sum(L,b=>b.chargesSal||0),primes:sum(L,b=>b.primes||0),hsup:sum(L,b=>b.hsup||0)}}
+// v18 : intérim du mois = montant saisi (d.interim[k]) sinon total des paiements du pôle « Intérim » sur le relevé du mois
+function interimBanque(d,k){return -sum(opsMois(d,k).filter(o=>o.pole==="interim"),o=>o.montant)}
+function interim(d,k){const s=d.interim&&d.interim[k];if(s!=null&&s!=="")return{v:+s,src:"saisi"};const b=interimBanque(d,k);return b?{v:b,src:"banque"}:{v:0,src:""}}
+function masseTot(d,k){const M=masse(d,k),I=interim(d,k);return{...M,interim:I.v,interimSrc:I.src,tot:M.cout+I.v}}
 function anc(e){if(!e.entree)return"—";const m=Math.max(0,(new Date().getFullYear()-+e.entree.slice(0,4))*12+(new Date().getMonth()+1-+e.entree.slice(5,7)));return m<12?m+" mois":Math.floor(m/12)+" an"+(m>=24?"s":"")+(m%12?" "+(m%12)+" m":"")}
 function lastBul(d,empId,before){return bulsOf(d).filter(b=>b.emp===empId&&(!before||b.mois<=before)).sort((a,b)=>a.mois<b.mois?1:-1)[0]||null}
 function cpInfo(d,e){const b=bulsOf(d).filter(x=>x.emp===e.id&&x.cpSolde!=null&&x.cpSolde!=="").sort((a,b)=>a.mois<b.mois?1:-1)[0];
@@ -811,7 +831,7 @@ function alertes(){const d=D(),t=todayISO(),k=curK(),out=[];
     if(e.visite){const j=daysBetween(t,e.visite);if(j<=30)out.push({tab:"emp",niv:j<0?"r":"o",txt:`${empNom(e)} : visite médicale ${j<0?"à refaire (prévue le":"le"} ${frDate(e.visite)}${j<0?")":""}`})}
     const mo=new Date().getMonth();if(mo>=2&&mo<=4){const c=cpInfo(d,e);if(c&&c.solde>0)out.push({tab:"emp",niv:mo===4?"r":"o",txt:`${empNom(e)} : ${n2.format(c.solde).replace(",00","")} jour(s) de congés à prendre avant le 31 mai`})}
   }
-  for(const b of bulsOf(d,k)){const p=bulsOf(d,kAdd(k,-1)).find(x=>x.emp===b.emp);if(p&&p.brut&&b.brut){const v=b.brut/p.brut-1;if(Math.abs(v)>=0.1)out.push({tab:"sal",niv:"o",txt:`Salaire de ${empNom(d.employes[b.emp])} : brut ${v>0?"+":"−"}${Math.abs(v*100).toFixed(0)} % par rapport à ${MOIS[+kAdd(k,-1).slice(5,7)-1].toLowerCase()}`})}}
+  for(const b of bulsOf(d,k)){const p=bulsOf(d,kAdd(k,-1)).find(x=>x.emp===b.emp);if(p&&p.brut&&b.brut){const v=b.brut/p.brut-1;if(Math.abs(v)>=0.1)out.push({tab:"emp",niv:"o",txt:`Salaire de ${empNom(d.employes[b.emp])} : brut ${v>0?"+":"−"}${Math.abs(v*100).toFixed(0)} % par rapport à ${MOIS[+kAdd(k,-1).slice(5,7)-1].toLowerCase()}`})}}
   const nc=opsMois(d,k).filter(o=>!o.pole).length;if(nc)out.push({tab:"banque",niv:"o",txt:`${nc} opération(s) bancaire(s) de ${MOIS[S.month].toLowerCase()} non classée(s)`,act:"nonclassees"});
   const nv=nouvelles(d,k);if(nv.length)out.push({tab:"ana",niv:"o",txt:`${nv.length} nouvelle(s) dépense(s) apparue(s) en ${MOIS[S.month].toLowerCase()}`});
   const db=doublons(d,k);if(db.length)out.push({tab:"ana",niv:"r",txt:`${db.length} prélèvement(s) peut-être en double en ${MOIS[S.month].toLowerCase()}`});
@@ -839,14 +859,14 @@ function render(){
   if(S.locked){$("#app").innerHTML="";renderModal();return}
   renderModal();
   const a=document.activeElement,aid=a&&a.id;
-  $("#app").innerHTML=({bord:vBord,emp:vEmp,sal:vSal,banque:vBanque,ana:vAna}[S.tab]||vBord)();
+  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,ana:vAna}[S.tab]||vBord)();
   if(aid){const el=document.getElementById(aid);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
 }
 
 /* ---------- TABLEAU DE BORD ---------- */
 function dernierMois(d,quoi){const ks=quoi==='ops'?opsAll(d).map(o=>o.date.slice(0,7)):bulsOf(d).map(b=>b.mois);return ks.length?ks.sort().pop():null}
 function voirMois(k,txt){return k&&k!==curK()?`<button class="alink b" data-gomois="${k}" style="color:var(--green-2)">${txt||"Voir "+kLbl(k).toLowerCase()+" ›"}</button>`:""}
-function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masse(d,k),Mp=masse(d,kp),ca=d.ca[k],eff=emps(d).filter(empActif).length;
+function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=d.ca[k],eff=emps(d).filter(empActif).length;
   const ops=opsMois(d,k).filter(o=>!isInterne(o)),dep=-sum(ops.filter(o=>o.montant<0),o=>o.montant),rec=sum(ops.filter(o=>o.montant>0),o=>o.montant);
   const opsP=opsMois(d,kp).filter(o=>!isInterne(o)),depP=-sum(opsP.filter(o=>o.montant<0),o=>o.montant);
   const sf=soldeFin(d,k),al=alertes(),nv=nouvelles(d,k).slice(0,8);
@@ -854,8 +874,8 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masse(d,k),Mp=masse(d,kp),
   const top=polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v).slice(0,8);
   return `${periode()}
   <div class="grid kpis">
-    <div class="kpi hl"><span class="lbl">Masse salariale (coût employeur)</span><span class="v">${M.n?e0(M.cout):"—"}</span><span class="d">${M.n?M.n+" bulletin"+(M.n>1?"s":"")+" · "+evoHtml(evo(M.cout,Mp.cout),true)+" vs "+MC[+kp.slice(5,7)-1]:"aucun bulletin pour ce mois "+voirMois(dernierMois(d,"bul"),"· dernier : "+kLbl(dernierMois(d,"bul")||curK()).toLowerCase()+" ›")}</span></div>
-    <div class="kpi"><span class="lbl">Masse salariale / CA</span><span class="v">${M.n&&ca?pct(M.cout/ca):"—"}</span><span class="d">${ca?"CA HT "+e0(ca):"CA du mois à saisir dans SALAIRES"}</span></div>
+    <div class="kpi hl"><span class="lbl">Masse salariale (coût employeur)</span><span class="v">${M.n||M.interim?e0(M.tot):"—"}</span><span class="d">${M.n?M.n+" bulletin"+(M.n>1?"s":"")+(M.interim?" + intérim "+e0(M.interim):"")+" · "+evoHtml(evo(M.tot,Mp.tot),true)+" vs "+MC[+kp.slice(5,7)-1]:"aucun bulletin pour ce mois "+voirMois(dernierMois(d,"bul"),"· dernier : "+kLbl(dernierMois(d,"bul")||curK()).toLowerCase()+" ›")}</span></div>
+    <div class="kpi"><span class="lbl">Masse salariale / CA</span><span class="v">${M.n&&ca?pct(M.tot/ca):"—"}</span><span class="d">${ca?"CA HT "+e0(ca):"CA du mois à saisir dans SALARIÉS"}</span></div>
     <div class="kpi"><span class="lbl">Effectif</span><span class="v">${eff}</span><span class="d">salarié${eff>1?"s":""} en poste</span></div>
     <div class="kpi"><span class="lbl">Dépenses du mois</span><span class="v">${ops.length?e0(dep):"—"}</span><span class="d">${ops.length?evoHtml(evo(dep,depP),true)+" vs "+MC[+kp.slice(5,7)-1]+" · recettes "+e0(rec):"aucun relevé pour ce mois "+voirMois(dernierMois(d,"ops"),"· dernier : "+kLbl(dernierMois(d,"ops")||curK()).toLowerCase()+" ›")}</span></div>
     <div class="kpi ${sf&&sf.v<0?"alert":""}"><span class="lbl">Solde bancaire</span><span class="v">${sf?e0(sf.v):"—"}</span><span class="d">${sf?"au "+frDate(sf.au):"importez un relevé"}</span></div>
@@ -866,17 +886,42 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masse(d,k),Mp=masse(d,kp),
   </div>
   <div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr><td class="l">${esc(x.p.nom)}</td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
 
-/* ---------- SALARIÉS ---------- */
+/* ---------- SALARIÉS (v18 : SALARIÉS + SALAIRES fusionnés, intérim compris) ---------- */
 function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(S.ficheEmp);
-  const all=emps(d),L=all.filter(e=>S.empFilt==="tous"||(S.empFilt==="actifs"?empActif(e):!empActif(e))).sort((a,b)=>empNom(a).localeCompare(empNom(b)));
-  const nA=all.filter(empActif).length;
-  return `${S.editEmp?vEmpForm():""}
-  <div class="toolbar"><div class="chips">${[["actifs","En poste",nA],["sortis","Sortis",all.length-nA],["tous","Tous",all.length]].map(([v,l,c])=>`<button class="chip" data-empf="${v}" aria-pressed="${S.empFilt===v}">${l}<span class="c">${c}</span></button>`).join("")}</div>
+  const k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=d.ca[k],I=interim(d,k),Ip=interim(d,kp),ib=interimBanque(d,k);
+  const B=bulsOf(d,k),P=bulsOf(d,kp),all=emps(d),nA=all.filter(empActif).length,t=todayISO();
+  const filt=e=>S.empFilt==="tous"||(S.empFilt==="actifs"?empActif(e):!empActif(e));
+  const L=all.filter(e=>filt(e)||B.some(b=>b.emp===e.id)).sort((a,b)=>empNom(a).localeCompare(empNom(b)));
+  const ms=Array.from({length:12},(_,i)=>kAdd(k,i-11)),mm=ms.map(x=>masseTot(d,x));
+  const iSrc=I.src==="saisi"?"montant saisi"+(ib?" (banque : "+e0(ib)+")":""):I.src==="banque"?"payé sur le relevé (pôle Intérim)":"rien de payé ce mois-ci";
+  return `${periode(`<span class="sp"></span><button class="btn primary" data-act="bulPdf">📄 Importer des bulletins (PDF)</button><button class="btn" data-act="newBul">+ Bulletin à la main</button>`)}
+  <input type="file" id="bulFile" accept="application/pdf,.pdf" multiple hidden>
+  ${dosBandeau("bulletins")}
+  ${S.bulImport?vBulImport():""}${S.editBul?vBulForm():""}${S.editEmp?vEmpForm():""}
+  <div class="grid kpis">
+    <div class="kpi hl"><span class="lbl">Masse salariale totale</span><span class="v">${e0(M.tot)}</span><span class="d">salariés ${e0(M.cout)} + intérim ${e0(M.interim)} · ${evoHtml(evo(M.tot,Mp.tot),true)} vs ${MC[+kp.slice(5,7)-1]}</span></div>
+    <div class="kpi"><span class="lbl">Total brut</span><span class="v">${e0(M.brut)}</span><span class="d">net à payer ${e0(M.net)}${M.primes||M.hsup?" · primes "+e0(M.primes)+" · h. sup. "+e0(M.hsup):""}</span></div>
+    <div class="kpi"><span class="lbl">Charges patronales</span><span class="v">${e0(M.pat)}</span><span class="d">${M.brut?pct(M.pat/M.brut)+" du brut":"—"}</span></div>
+    <div class="kpi"><span class="lbl">Intérim</span><input class="kpin" data-interim="${k}" inputmode="decimal" value="${f2(d.interim&&d.interim[k])}" placeholder="${ib?f2(ib):"à saisir"}"><span class="d">${esc(iSrc)}</span></div>
+    <div class="kpi"><span class="lbl">CA HT du mois</span><input class="kpin" id="caIn" data-ca="${k}" inputmode="decimal" value="${f2(ca)}" placeholder="à saisir"><span class="d">masse / CA : <b>${M.tot&&ca?pct(M.tot/ca):"—"}</b></span></div>
+    <div class="kpi"><span class="lbl">Effectif</span><span class="v">${nA}</span><span class="d">en poste · ${B.length} bulletin${B.length>1?"s":""} ce mois</span></div>
+  </div>
+  <div class="toolbar" style="margin-top:16px"><div class="chips">${[["actifs","En poste",nA],["sortis","Sortis",all.length-nA],["tous","Tous",all.length]].map(([v,l,c])=>`<button class="chip" data-empf="${v}" aria-pressed="${S.empFilt===v}">${l}<span class="c">${c}</span></button>`).join("")}</div>
   <button class="btn primary" data-act="newEmp">+ Nouveau salarié</button></div>
-  <div class="panel flush"><div class="band">Salariés — ${esc(storeNom())}</div>${L.length?`<div class="scroll"><table><thead><tr><th class="l">Nom</th><th class="l">Poste</th><th class="l">Contrat</th><th class="l">Entrée</th><th>H / sem.</th><th>Taux hor.</th><th>Dernier brut</th><th>Dernier coût</th><th>Congés rest.</th><th class="l">À surveiller</th></tr></thead><tbody>
-    ${L.map(e=>{const b=lastBul(d,e.id),t=todayISO(),w=[];if(e.finContrat&&daysBetween(t,e.finContrat)<=30)w.push("fin de contrat "+frD(e.finContrat));if(e.finEssai&&daysBetween(t,e.finEssai)>=0&&daysBetween(t,e.finEssai)<=15)w.push("fin d'essai "+frD(e.finEssai));if(e.visite&&daysBetween(t,e.visite)<=30)w.push("visite médicale");
-      return `<tr class="${empActif(e)?"":"dim"}"><td class="l"><button class="alink b" data-fiche="${e.id}">${esc(empNom(e))}</button></td><td class="l">${esc(e.poste||"")}</td><td class="l">${esc(e.contrat||"")}${e.finContrat?" → "+frD(e.finContrat):""}</td><td class="l">${frDate(e.entree)}${e.entree?`<div class="small muted">${anc(e)}</div>`:""}</td><td>${f2(e.heures)}</td><td>${e.taux?e2(e.taux):""}</td><td>${b?e0(b.brut):"—"}</td><td>${b?e0(cout(b)):"—"}</td>${(()=>{const c=cpInfo(d,e);return `<td title="${c?esc("Solde du "+c.src):"Pas encore de bulletin avec les congés"}">${c?n2.format(c.solde).replace(",00","")+" j":"—"}</td>`})()}<td class="l">${w.length?`<span class="pill warnp">${esc(w.join(" · "))}</span>`:""}</td></tr>`}).join("")}
-  </tbody></table></div>`:`<div class="empty-state">Aucun salarié ici.<br><small>Ajoutez-les avec « + Nouveau salarié », ou importez des bulletins de paie (onglet SALAIRES) : les salariés sont créés automatiquement.</small></div>`}</div>`}
+  <div class="panel flush"><div class="band">Salariés et salaires — ${MOIS[S.month]} ${S.year} · ${esc(storeNom())}</div>${L.length||M.interim?`<div class="scroll"><table><thead><tr><th class="l">Salarié</th><th class="l">Contrat</th><th class="l">Entrée</th><th>Heures</th><th>Brut</th><th>Net à payer</th><th>Charges pat.</th><th>Coût total</th><th>Évol. coût</th><th>Congés rest.</th><th class="l">À surveiller</th><th></th></tr></thead><tbody>
+    ${L.map(e=>{const b=B.find(x=>x.emp===e.id),p=P.find(x=>x.emp===e.id),c=cpInfo(d,e),w=[];
+      if(e.finContrat&&daysBetween(t,e.finContrat)<=30)w.push("fin de contrat "+frD(e.finContrat));if(e.finEssai&&daysBetween(t,e.finEssai)>=0&&daysBetween(t,e.finEssai)<=15)w.push("fin d'essai "+frD(e.finEssai));if(e.visite&&daysBetween(t,e.visite)<=30)w.push("visite médicale");
+      if(!b&&empActif(e)&&B.length)w.push("pas de bulletin");
+      return `<tr class="${empActif(e)?"":"dim"}"><td class="l"><button class="alink b" data-fiche="${e.id}">${esc(empNom(e))}</button>${e.poste?`<div class="small muted">${esc(e.poste)}</div>`:""}</td><td class="l">${esc(e.contrat||"")}${e.finContrat?" → "+frD(e.finContrat):""}</td><td class="l">${frDate(e.entree)}${e.entree?`<div class="small muted">${anc(e)}</div>`:""}</td>
+        ${b?`<td>${f2(b.heures)}</td><td>${e2(b.brut)}</td><td>${e2(b.net)}</td><td>${f2(b.chargesPat)}</td><td><b>${e2(cout(b))}</b></td><td>${evoHtml(p?evo(cout(b),cout(p)):null,true)}</td>`:`<td colspan="6" class="muted small" style="text-align:center">pas de bulletin en ${MOIS[S.month].toLowerCase()}</td>`}
+        <td title="${c?esc("Solde du "+c.src):"Pas encore de bulletin avec les congés"}">${c?n2.format(c.solde).replace(",00","")+" j":"—"}</td><td class="l">${w.length?`<span class="pill warnp">${esc(w.join(" · "))}</span>`:""}</td>
+        <td class="nowrap">${b?`<button class="btn small" data-editbul="${b.id}" title="Modifier le bulletin">✎</button>`:`<button class="btn small" data-newbulemp="${e.id}" title="Saisir le bulletin de ce mois">+ bulletin</button>`} <button class="btn small danger" data-delemp="${e.id}" title="Supprimer ce salarié">🗑</button></td></tr>`}).join("")}
+    <tr><td class="l"><b>Intérim</b><div class="small muted">${esc(iSrc)}</div></td><td class="l">Intérim</td><td></td><td colspan="4"></td><td><b>${I.v?e2(I.v):"—"}</b></td><td>${evoHtml(I.v&&Ip.v?evo(I.v,Ip.v):null,true)}</td><td></td><td></td><td></td></tr>
+    <tr class="tot"><td class="l" colspan="3">TOTAL (${B.length} bulletin${B.length>1?"s":""}${I.v?" + intérim":""})</td><td>${f2(sum(B,b=>b.heures||0))}</td><td>${e2(M.brut)}</td><td>${e2(M.net)}</td><td>${f2(M.pat)}</td><td>${e2(M.tot)}</td><td>${evoHtml(evo(M.tot,Mp.tot),true)}</td><td></td><td></td><td></td></tr>
+  </tbody></table></div>`:`<div class="empty-state">Aucun salarié ici.${dernierMois(d,"bul")&&!B.length?"<br>"+voirMois(dernierMois(d,"bul"),"Voir le dernier mois importé : "+kLbl(dernierMois(d,"bul")).toLowerCase()+" ›"):""}<br><small>Ajoutez-les avec « + Nouveau salarié », ou importez des bulletins de paie : les salariés sont créés automatiquement.</small></div>`}</div>
+  ${M.cout?`<div class="panel" style="margin-top:16px"><div class="band">Décomposition du coût des salariés — ${MOIS[S.month]}</div>${(()=>{const cs=M.sal||Math.max(0,M.brut-M.net),aut=M.brut-M.net-cs;const parts=[["Net versé aux salariés",M.net,C1],["Charges salariales",cs,"#f5a524"],...(Math.abs(aut)>=1?[[aut>0?"Acomptes, impôt et autres retenues":"Remboursements (transport…)",Math.abs(aut),C3]]:[]),["Charges patronales",M.pat,C2]],T=parts.reduce((s,p)=>s+p[1],0)||1;
+      return `<div class="stack">${parts.map(p=>`<i style="width:${(p[1]/T*100).toFixed(2)}%;background:${p[2]}" title="${esc(p[0])}"></i>`).join("")}</div><div class="leg">${parts.map(p=>`<span><i style="background:${p[2]}"></i>${esc(p[0])} : <b>${e0(p[1])}</b> (${pct(p[1]/T)})</span>`).join("")}</div>`})()}</div>`:""}
+  <div class="panel" style="margin-top:16px"><div class="band">Masse salariale sur 12 mois</div>${mm.some(x=>x.tot)?bars(ms.map(kShort),[{n:"Salariés",c:C2,v:mm.map(x=>x.cout)},{n:"Intérim",c:"#e39b2d",v:mm.map(x=>x.interim)},{n:"CA HT",c:C3,v:ms.map(x=>d.ca[x]||0)}],e0)+`<div class="scroll"><table><thead><tr><th class="l">Mois</th>${ms.map(x=>`<th>${kShort(x)}</th>`).join("")}</tr></thead><tbody><tr><td class="l">Salariés</td>${mm.map(x=>`<td>${x.n?e0(x.cout):"—"}</td>`).join("")}</tr><tr><td class="l">Intérim</td>${mm.map(x=>`<td>${x.interim?e0(x.interim):"—"}</td>`).join("")}</tr><tr class="tot"><td class="l">Total</td>${mm.map(x=>`<td>${x.tot?e0(x.tot):"—"}</td>`).join("")}</tr><tr><td class="l">CA HT</td>${ms.map(x=>`<td>${d.ca[x]?e0(d.ca[x]):"—"}</td>`).join("")}</tr><tr><td class="l">Masse / CA</td>${ms.map((x,i)=>`<td>${mm[i].tot&&d.ca[x]?pct(mm[i].tot/d.ca[x]):"—"}</td>`).join("")}</tr></tbody></table></div>`:`<div class="empty-state small">Le graphique apparaîtra avec les premiers bulletins.</div>`}</div>`}
 function vEmpForm(){const e=S.editEmp,isNew=!e.id;const v=k=>esc(e[k]??"");
   return `<div class="panel" style="margin-bottom:16px"><div class="band">${isNew?"Nouveau salarié":"Modifier : "+esc(empNom(e))}</div>
   <form id="empForm" class="form">
@@ -892,8 +937,8 @@ function vEmpForm(){const e=S.editEmp,isNew=!e.id;const v=k=>esc(e[k]??"");
   </form></div>`}
 function vFiche(id){const d=D(),e={id,...d.employes[id]},L=bulsOf(d).filter(b=>b.emp===id).sort((a,b)=>a.mois<b.mois?1:-1),c=cpInfo(d,e);
   const last12=L.slice(0,12).reverse();
-  return `<div class="toolbar"><button class="btn" data-act="closeFiche">‹ Retour à la liste</button><button class="btn" data-editemp="${id}">Modifier</button></div>
-  ${S.editEmp?vEmpForm():""}
+  return `<div class="toolbar"><button class="btn" data-act="closeFiche">‹ Retour à la liste</button><button class="btn" data-editemp="${id}">Modifier</button><span class="sp"></span><button class="btn danger" data-delemp="${id}">🗑 Supprimer le salarié</button></div>
+  ${S.editEmp?vEmpForm():""}${S.editBul?vBulForm():""}
   <div class="grid kpis">
     <div class="kpi hl"><span class="lbl">${esc(empNom(e))}</span><span class="v" style="font-size:18px">${esc(e.poste||"—")}</span><span class="d">${esc(e.contrat||"")} · entré le ${frDate(e.entree)} · ${anc(e)}</span></div>
     <div class="kpi"><span class="lbl">Dernier brut</span><span class="v">${L[0]?e0(L[0].brut):"—"}</span><span class="d">${L[0]?kLbl(L[0].mois):""}</span></div>
@@ -905,29 +950,6 @@ function vFiche(id){const d=D(),e={id,...d.employes[id]},L=bulsOf(d).filter(b=>b
     ${L.map((b,i)=>`<tr><td class="l">${kLbl(b.mois)}</td><td>${f2(b.heures)}</td><td>${f2(b.hsup)}</td><td>${f2(b.primes)}</td><td><b>${e2(b.brut)}</b></td><td>${evoHtml(L[i+1]?evo(b.brut,L[i+1].brut):null,false)}</td><td>${f2(b.chargesSal)}</td><td>${e2(b.net)}</td><td>${f2(b.chargesPat)}</td><td><b>${e2(cout(b))}</b></td><td>${f2(b.cpSolde)}</td><td><button class="btn small" data-editbul="${b.id}">Modifier</button></td></tr>`).join("")}
   </tbody></table></div>`:`<div class="empty-state small">Aucun bulletin pour ce salarié.</div>`}</div>`}
 
-/* ---------- SALAIRES ---------- */
-function vSal(){const d=D(),k=curK(),kp=kAdd(k,-1),L=bulsOf(d,k).sort((a,b)=>empNom(d.employes[a.emp]).localeCompare(empNom(d.employes[b.emp]))),P=bulsOf(d,kp),M=masse(d,k),ca=d.ca[k];
-  const ms=Array.from({length:12},(_,i)=>kAdd(k,i-11)),mm=ms.map(x=>masse(d,x));
-  const actifs=emps(d).filter(empActif),manquants=L.length?actifs.filter(e=>!L.some(b=>b.emp===e.id)):[];
-  return `${periode(`<span class="sp"></span><button class="btn primary" data-act="bulPdf">📄 Importer des bulletins (PDF)</button><button class="btn" data-act="newBul">+ Bulletin à la main</button>`)}
-  <input type="file" id="bulFile" accept="application/pdf,.pdf" multiple hidden>
-  ${dosBandeau("bulletins")}
-  ${S.bulImport?vBulImport():""}${S.editBul?vBulForm():""}
-  <div class="grid kpis">
-    <div class="kpi hl"><span class="lbl">Masse salariale (coût employeur)</span><span class="v">${e0(M.cout)}</span><span class="d">${evoHtml(evo(M.cout,masse(d,kp).cout),true)} vs ${MC[+kp.slice(5,7)-1]}</span></div>
-    <div class="kpi"><span class="lbl">Total brut</span><span class="v">${e0(M.brut)}</span><span class="d">dont primes ${e0(M.primes)} · heures sup. ${e0(M.hsup)}</span></div>
-    <div class="kpi"><span class="lbl">Total net à payer</span><span class="v">${e0(M.net)}</span><span class="d">${M.n} bulletin${M.n>1?"s":""}</span></div>
-    <div class="kpi"><span class="lbl">Charges patronales</span><span class="v">${e0(M.pat)}</span><span class="d">${M.brut?pct(M.pat/M.brut)+" du brut":""}</span></div>
-    <div class="kpi"><span class="lbl">CA HT du mois</span><input class="kpin" id="caIn" data-ca="${k}" inputmode="decimal" value="${f2(ca)}" placeholder="à saisir"><span class="d">masse / CA : <b>${M.n&&ca?pct(M.cout/ca):"—"}</b></span></div>
-  </div>
-  ${manquants.length?`<div class="note warn">Pas encore de bulletin ce mois-ci pour : ${manquants.map(e=>esc(empNom(e))).join(", ")}.</div>`:""}
-  <div class="panel flush" style="margin-top:16px"><div class="band">Bulletins — ${MOIS[S.month]} ${S.year}</div>${L.length?`<div class="scroll"><table><thead><tr><th class="l">Salarié</th><th>Heures</th><th>Heures sup. (€)</th><th>Primes</th><th>Brut</th><th>Charges sal.</th><th>Net à payer</th><th>Charges pat.</th><th>Coût total</th><th>Évol. coût</th><th>Part de la masse</th><th></th></tr></thead><tbody>
-    ${L.map(b=>{const p=P.find(x=>x.emp===b.emp);return `<tr><td class="l"><button class="alink b" data-fiche="${b.emp}">${esc(empNom(d.employes[b.emp]))}</button></td><td>${f2(b.heures)}</td><td>${f2(b.hsup)}</td><td>${f2(b.primes)}</td><td>${e2(b.brut)}</td><td>${f2(b.chargesSal)}</td><td>${e2(b.net)}</td><td>${f2(b.chargesPat)}</td><td><b>${e2(cout(b))}</b></td><td>${evoHtml(p?evo(cout(b),cout(p)):null,true)}</td><td>${M.cout?pct(cout(b)/M.cout):"—"}</td><td><button class="btn small" data-editbul="${b.id}">Modifier</button></td></tr>`}).join("")}
-    <tr class="tot"><td class="l">TOTAL</td><td>${f2(sum(L,b=>b.heures||0))}</td><td>${f2(M.hsup)}</td><td>${f2(M.primes)}</td><td>${e2(M.brut)}</td><td>${f2(M.sal)}</td><td>${e2(M.net)}</td><td>${f2(M.pat)}</td><td>${e2(M.cout)}</td><td></td><td></td><td></td></tr>
-  </tbody></table></div>`:`<div class="empty-state">Aucun bulletin pour ${MOIS[S.month].toLowerCase()} ${S.year}.${dernierMois(d,"bul")?"<br>"+voirMois(dernierMois(d,"bul"),"Voir le dernier mois importé : "+kLbl(dernierMois(d,"bul")).toLowerCase()+" ›"):""}<br><small>« Importer des bulletins (PDF) » lit les bulletins envoyés par le comptable (un ou plusieurs par fichier).</small></div>`}</div>
-  ${M.cout?`<div class="panel" style="margin-top:16px"><div class="band">Décomposition du coût — ${MOIS[S.month]}</div>${(()=>{const cs=M.sal||Math.max(0,M.brut-M.net),aut=M.brut-M.net-cs;const parts=[["Net versé aux salariés",M.net,C1],["Charges salariales",cs,"#f5a524"],...(Math.abs(aut)>=1?[[aut>0?"Acomptes, impôt et autres retenues":"Remboursements (transport…)",Math.abs(aut),C3]]:[]),["Charges patronales",M.pat,C2]],T=parts.reduce((s,p)=>s+p[1],0)||1;
-      return `<div class="stack">${parts.map(p=>`<i style="width:${(p[1]/T*100).toFixed(2)}%;background:${p[2]}" title="${esc(p[0])}"></i>`).join("")}</div><div class="leg">${parts.map(p=>`<span><i style="background:${p[2]}"></i>${esc(p[0])} : <b>${e0(p[1])}</b> (${pct(p[1]/T)})</span>`).join("")}</div>`})()}</div>`:""}
-  <div class="panel" style="margin-top:16px"><div class="band">Masse salariale sur 12 mois</div>${mm.some(x=>x.n)?bars(ms.map(kShort),[{n:"Coût employeur",c:C2,v:mm.map(x=>x.cout)},{n:"CA HT",c:C3,v:ms.map(x=>d.ca[x]||0)}],e0)+`<div class="scroll"><table><thead><tr><th class="l">Mois</th>${ms.map(x=>`<th>${kShort(x)}</th>`).join("")}</tr></thead><tbody><tr><td class="l">Coût</td>${mm.map(x=>`<td>${x.n?e0(x.cout):"—"}</td>`).join("")}</tr><tr><td class="l">CA HT</td>${ms.map(x=>`<td>${d.ca[x]?e0(d.ca[x]):"—"}</td>`).join("")}</tr><tr><td class="l">Masse / CA</td>${ms.map((x,i)=>`<td>${mm[i].n&&d.ca[x]?pct(mm[i].cout/d.ca[x]):"—"}</td>`).join("")}</tr></tbody></table></div>`:`<div class="empty-state small">Le graphique apparaîtra avec les premiers bulletins.</div>`}</div>`}
 const BUL_F=[["heures","Heures payées"],["hsup","Heures sup. (€)"],["primes","Primes (€)"],["brut","Salaire brut"],["chargesSal","Charges salariales"],["net","Net à payer"],["chargesPat","Charges patronales"],["cout","Coût total employeur"],["cpAcquis","CP acquis (j)"],["cpPris","CP pris (j)"],["cpSolde","CP restants (j)"]];
 function empOpts(sel){return emps().sort((a,b)=>empNom(a).localeCompare(empNom(b))).map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(empNom(e))}</option>`).join("")}
 function vBulForm(){const b=S.editBul,isNew=!b.id;
@@ -956,7 +978,6 @@ function vBanque(){const d=D(),k=curK(),auto=salaireAuto(d),RJ=rappro(d),ej=o=>e
   if(S.opFilt==="nonclassees")L=L.filter(o=>!o.pole);else if(S.opFilt==="dep")L=L.filter(o=>o.montant<0);else if(S.opFilt==="rec")L=L.filter(o=>o.montant>0);else if(S.opFilt==="sansjustif")L=L.filter(o=>ej(o)==="ko"||ej(o)==="part");
   if(S.opPole)L=L.filter(o=>(o.pole||"")===(S.opPole==="_"?"":S.opPole));
   if(S.opText){const q=nk(S.opText);L=L.filter(o=>nk(o.lib).includes(q)||String(Math.abs(o.montant)).includes(S.opText.replace(",",".")))}
-  const R=Object.entries(d.releves).map(([id,r])=>({id,...r})).sort((a,b)=>(a.debut||"")<(b.debut||"")?1:-1);
   const deb=-sum(L.filter(o=>o.montant<0),o=>o.montant),cre=sum(L.filter(o=>o.montant>0),o=>o.montant);
   return `${periode(`<span class="sp"></span><button class="btn primary" data-act="relPdf">🏦 Importer des relevés (PDF ou CSV)</button>`)}
   <input type="file" id="relFile" accept="application/pdf,.pdf,.csv,text/csv,.txt" multiple hidden>
@@ -970,9 +991,7 @@ function vBanque(){const d=D(),k=curK(),auto=salaireAuto(d),RJ=rappro(d),ej=o=>e
       <td class="l nowrap">${st?`<button class="jdot ${st}" data-justif="${o.id}" title="${st==="ok"?"Justifié"+(rj?" : "+rj.js.map(id=>JT[(d.justifs[id]||{}).t]||"pièce").join(" + "):o.pointe?" (pointé à la main)":a?" (bulletin de paie)":""):st==="part"?"À vérifier"+(rj&&rj.note?" : "+rj.note:""):"Aucun justificatif trouvé"} — cliquer pour voir"></button>`:""}${o.pointe?`<button class="pt on" data-pointe="${o.id}" title="Cliquer pour enlever le pointage">✓ ${esc(o.pointe.note||"pointé")}</button>`:a?`<span class="pt auto" title="Reconnu automatiquement : montant = net à payer du bulletin">✓ salaire ${esc(empNom(d.employes[a.emp]))}</span>`:`<button class="pt" data-pointe="${o.id}" title="Marquer comme vérifié (facture, justificatif…)">pointer</button>`}</td></tr>`}).join("")}
     <tr class="tot"><td class="l" colspan="3">TOTAL (${L.length} opérations)</td><td>${e2(deb)}</td><td>${e2(cre)}</td><td class="l">${e2(cre-deb)}</td></tr>
   </tbody></table></div>`:`<div class="empty-state">${cnt.tout?"Aucune opération avec ce filtre.":`Aucune opération pour ${MOIS[S.month].toLowerCase()} ${S.year}.${dernierMois(D(),"ops")?"<br>"+voirMois(dernierMois(D(),"ops"),"Voir le dernier mois importé : "+kLbl(dernierMois(D(),"ops")).toLowerCase()+" ›"):""}<br><small>Importez les relevés de la Banque Populaire (PDF) : les opérations sont classées par pôle automatiquement.</small>`}</div>`}</div>
-  <div class="panel flush" style="margin-top:16px"><div class="band">Relevés importés</div>${R.length?`<div class="scroll"><table><thead><tr><th class="l">Période</th><th class="l">Fichier</th><th>Opérations</th><th>Solde début</th><th>Solde fin</th><th class="l">Contrôle</th><th></th></tr></thead><tbody>
-    ${R.map(r=>`<tr><td class="l">${frDate(r.debut)} → ${frDate(r.fin)}</td><td class="l small">${esc(r.fichier||"")}</td><td>${r.n||0}</td><td>${e2(r.soldeDebut)}</td><td>${e2(r.soldeFin)}</td><td class="l">${r.controle==="ok"?'<span class="pill okp">✓ soldes justes</span>':r.controle?`<span class="pill warnp" title="Solde début + opérations ≠ solde fin">écart ${e2(r.ecart)}</span>`:'<span class="muted">soldes non lus</span>'}</td><td><button class="btn small" data-delrel="${r.id}">Supprimer</button></td></tr>`).join("")}
-  </tbody></table></div>`:`<div class="empty-state small">Aucun relevé pour l'instant.</div>`}</div>
+  <div class="note" style="margin-top:16px">📄 Les relevés PDF (lecture, contrôle des soldes, mois manquants) sont dans l'onglet <button class="alink b" data-go="rel" style="color:var(--green-2)">RELEVÉS ›</button></div>
   <div class="panel" style="margin-top:16px"><div class="band">Pôles et classement automatique <button class="pillbtn" data-act="togRegles">${S.showRegles?"Masquer":"Afficher"}</button></div>
   ${S.showRegles?vRegles():`<p class="note">Quand vous changez le pôle d'une opération, GESCOUNT retient le nom du fournisseur et classe pareil les suivantes. ${Object.keys(d.regles).length} règles, ${Object.keys(d.poles).length} pôles.</p>`}</div>`}
 function vRegles(){const d=D(),R=Object.entries(d.regles).map(([id,r])=>({id,...r})).sort((a,b)=>poleNom(d,a.pole).localeCompare(poleNom(d,b.pole))||a.motif.localeCompare(b.motif));
@@ -1117,7 +1136,7 @@ function parseBulletin(items,dd){const L=lignes(items),T=L.map(l=>l.text).join("
 
 async function lireFichiers(files,kind){const out=[];
   for(const f of files){const buf=await f.arrayBuffer();
-    try{if(kind==="rel"){if(/\.pdf$/i.test(f.name)||f.type==="application/pdf"){const P=await pdfPages(buf);const r=parseReleve(P,f.name);if(!r.ops.length)r.err="aucune opération trouvée";out.push(r)}
+    try{if(kind==="rel"){if(/\.pdf$/i.test(f.name)||f.type==="application/pdf"){const keep=new Uint8Array(buf.slice(0));const P=await pdfPages(buf);const r=parseReleve(P,f.name);if(!r.ops.length)r.err="aucune opération trouvée";r.buf=keep;out.push(r)}
         else{let t=new TextDecoder("utf-8").decode(buf);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(buf);out.push(parseCsv(t,f.name))}}
       else{const P=await pdfPages(buf);P.forEach((items,i)=>{const r=parseBulletin(items);if(r.brut==null&&r.net==null)return;out.push({...r,fichier:f.name,page:i+1,pages:P.length,ok:true})})}}
     catch(e){console.error(e);out.push(kind==="rel"?{fichier:f.name,ops:[],err:"lecture impossible"}:{fichier:f.name,page:1,pages:1,ok:false,nomLu:"(PDF illisible)"})}}
@@ -1126,11 +1145,12 @@ async function importRel(files){S.relImport={busy:files.length+" fichier(s)",fil
   const R=await lireFichiers(files,"rel"),d=D(),seen=new Set(opsAll(d).map(o=>o.date+"|"+o.montant+"|"+nk(o.lib)));
   for(const r of R)for(const o of r.ops){const key=o.date+"|"+o.montant+"|"+nk(o.lib);o.doublon=seen.has(key);seen.add(key);o.pole=classer(d,o.lib)}
   S.relImport={files:R};render()}
-function saveRel(){const I=S.relImport;if(!I)return;let n=0,nc=0;
-  change(d=>{for(const f of I.files){const ops=f.ops.filter(o=>!o.doublon);if(!ops.length&&!f.soldeFin)continue;const rid=uid();
+function saveRel(){const I=S.relImport;if(!I)return;let n=0,nc=0;const mag=S.store,ups=[];
+  change(d=>{for(const f of I.files){const ops=f.ops.filter(o=>!o.doublon);if(!ops.length&&!f.soldeFin)continue;const rid=uid();if(f.buf)ups.push([rid,f.buf]);
     d.releves[rid]={fichier:f.fichier,debut:f.debut,fin:f.fin,soldeDebut:f.soldeDebut,soldeFin:f.soldeFin,controle:f.controle||null,ecart:f.ecart??null,n:ops.length,importeLe:todayISO()};
     for(const o of ops){d.ops[uid()]={date:o.date,lib:o.lib,montant:o.montant,pole:o.pole||"",tiers:tiersOp(o),releve:rid,n:o.n};n++;if(!o.pole)nc++}}});
   const last=I.files.map(f=>f.fin).filter(Boolean).sort().pop();if(last){S.year=+last.slice(0,4);S.month=+last.slice(5,7)-1}
+  if(ups.length)envoiRelManuel(mag,ups);
   S.relImport=null;S.opFilt=nc?"nonclassees":"tout";toast(n+" opération(s) enregistrée(s)"+(nc?", "+nc+" à classer":""));render()}
 async function importBul(files){S.bulImport={busy:files.length+" fichier(s)",rows:[]};render();
   const rows=await lireFichiers(files,"bul");if(!rows.length){S.bulImport=null;toast("Aucun bulletin reconnu dans ce(s) PDF : saisissez-le à la main.");render();return}
@@ -1154,13 +1174,13 @@ const dosReg=k=>(S.poste&&S.poste[k])||null;
 function dosVus(k){let v={};try{v=JSON.parse(rawLoad("gescount-"+k+"-vus")||"{}")||{}}catch(e){}
   for(const key of Object.keys(v))if(!/^importé/.test(v[key])&&!String(v[key]).endsWith("#"+LECT_V))delete v[key];return v}
 function dosJournal(){try{return JSON.parse(rawLoad("gescount-dossiers-journal")||"[]")||[]}catch(e){return[]}}
-function enregistrerReleve(f,magId){const d=STORE[magId],seen=new Set(opsAll(d).map(o=>o.date+"|"+o.montant+"|"+nk(o.lib)));
+function enregistrerReleve(f,magId,rel){const d=STORE[magId],seen=new Set(opsAll(d).map(o=>o.date+"|"+o.montant+"|"+nk(o.lib)));
   const ops=f.ops.filter(o=>{const k=o.date+"|"+o.montant+"|"+nk(o.lib);if(seen.has(k))return false;seen.add(k);return true});
   const deja=Object.entries(d.releves).find(([,x])=>x.fichier===f.fichier&&x.debut===f.debut&&x.fin===f.fin);
-  if(!ops.length&&deja){if(deja[1].controle!==(f.controle||null))change(x=>{const r=x.releves[deja[0]];r.controle=f.controle||null;r.ecart=f.ecart??null},magId);return 0}
-  if(deja){change(x=>{const rid=deja[0],r=x.releves[rid];r.n=(r.n||0)+ops.length;r.controle=f.controle||null;r.ecart=f.ecart??null; // v12 : relevé relu (opérations qui manquaient)
+  if(!ops.length&&deja){if(deja[1].controle!==(f.controle||null)||(rel&&!deja[1].rel))change(x=>{const r=x.releves[deja[0]];r.controle=f.controle||null;r.ecart=f.ecart??null;if(rel&&!r.rel){r.rel=rel;r.dos="releves"}},magId);return 0}
+  if(deja){change(x=>{const rid=deja[0],r=x.releves[rid];r.n=(r.n||0)+ops.length;r.controle=f.controle||null;r.ecart=f.ecart??null;if(rel&&!r.rel){r.rel=rel;r.dos="releves"} // v12 : relevé relu (opérations qui manquaient)
       for(const o of ops)x.ops[uid()]={date:o.date,lib:o.lib,montant:o.montant,pole:classer(x,o.lib),tiers:tiersOp(o),releve:rid,n:o.n}},magId);return ops.length}
-  change(x=>{const rid=uid();x.releves[rid]={fichier:f.fichier,debut:f.debut,fin:f.fin,soldeDebut:f.soldeDebut,soldeFin:f.soldeFin,controle:f.controle||null,ecart:f.ecart??null,n:ops.length,importeLe:todayISO(),auto:true};
+  change(x=>{const rid=uid();x.releves[rid]={fichier:f.fichier,debut:f.debut,fin:f.fin,soldeDebut:f.soldeDebut,soldeFin:f.soldeFin,controle:f.controle||null,ecart:f.ecart??null,n:ops.length,importeLe:todayISO(),auto:true,...(rel?{rel,dos:"releves"}:{})};
     for(const o of ops)x.ops[uid()]={date:o.date,lib:o.lib,montant:o.montant,pole:classer(x,o.lib),tiers:tiersOp(o),releve:rid,n:o.n}},magId);
   return ops.length}
 // Bulletins : salarié reconnu par son nom (sinon créé), mois lu sur la page ; un bulletin déjà présent (même salarié, même mois) n'est pas remplacé,
@@ -1185,7 +1205,11 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     const vus=dosVus(k),J=dosJournal();let nf=0,nb=0,nlu=0,nrej=0,nj=0;const lot=[];
     if(k==="bulletins")for(const key of Object.keys(vus))if(bulVer(key.split("|")[0].split("/").pop())>1&&!/\(version\)|reprise/.test(vus[key]))vus[key]="reprise"; // v13 : bulletins « V2 » lus avant la correction
     if(k==="releves"){const bad=new Set(Object.values(STORE[P.magasin].releves).filter(r=>r.auto&&r.controle==="ecart").map(r=>r.fichier)); // v12 : relevés avec un écart relus une fois (lecture corrigée)
-      for(const key of Object.keys(vus))if(/^importé le/.test(vus[key])&&!/reprise/.test(vus[key])&&bad.has(key.split("|")[0].split("/").pop()))vus[key]="reprise";}
+      for(const key of Object.keys(vus))if(/^importé le/.test(vus[key])&&!/reprise/.test(vus[key])&&bad.has(key.split("|")[0].split("/").pop()))vus[key]="reprise";
+      // v18 : relevés déjà importés sans chemin (avant la v18, ou importés à la main) : on retrouve leur PDF dans le dossier par le nom du fichier
+      const parNom={};for(const fl of L.files)if(/\.pdf$/i.test(fl.rel)){const nm=fl.rel.split("/").pop();if(!parNom[nm]||/copie/i.test(parNom[nm]))parNom[nm]=fl.rel}
+      const sans=Object.entries(STORE[P.magasin].releves).filter(([,r])=>!r.rel&&!r.sto&&r.fichier&&parNom[r.fichier]);
+      if(sans.length)change(x=>{for(const [id,r] of sans)if(x.releves[id]){x.releves[id].rel=parNom[r.fichier];x.releves[id].dos="releves"}},P.magasin)}
     const flush=()=>{if(lot.length){nj+=enregistrerJustifs(lot.splice(0),P.magasin)}try{rawSave("gescount-"+k+"-vus",JSON.stringify(vus))}catch(e){}};
     const justif=(pages,nom,rel,key)=>{const j=parseJustif(pages,nom);if(!j)return false;if(P.depuis&&j.date&&j.date.slice(0,7)<P.depuis){vus[key]="avant "+P.depuis+"#"+LECT_V;return true}
       lot.push({j,dos:k,rel});vus[key]="importé (justificatif) le "+todayISO();if(lot.length>=25)flush();return true};
@@ -1199,7 +1223,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
           else{let t=new TextDecoder("utf-8").decode(data);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(data);r=parseCsv(t,nom)}
           if(!r||!r.ops||!r.ops.length){if(!(pages&&justif(pages,nom,fl.rel,key)))vus[key]="pas un relevé#"+LECT_V;continue}
           if(P.depuis&&r.fin&&r.fin.slice(0,7)<P.depuis){vus[key]="avant "+P.depuis+"#"+LECT_V;continue}
-          const n=enregistrerReleve(r,P.magasin);nf++;nb+=n;vus[key]="importé le "+todayISO()+(rep12?" (reprise)":"");
+          const n=enregistrerReleve(r,P.magasin,fl.rel);nf++;nb+=n;vus[key]="importé le "+todayISO()+(rep12?" (reprise)":"");
           J.unshift({le:new Date().toISOString(),type:k,fichier:nom,magasin:P.magasin,txt:n+" opération(s)"+(r.controle==="ok"?" ✓":r.controle?" ⚠️ écart "+e2(r.ecart):"")})}
         else{if(!/\.pdf$/i.test(nom)){vus[key]="pas un PDF#"+LECT_V;continue}
           const pages=await pdfPages(data),rows=pages.map((items,i)=>({...parseBulletin(items,STORE[P.magasin]),page:i+1,pages:pages.length})).filter(r=>r.brut!=null||r.net!=null);
@@ -1217,8 +1241,8 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     if(nrej&&!nimp&&!njus)D0.msg=`⚠️ ${nrej} fichier(s) lu(s), aucun reconnu : envoyez un exemple à Claude pour régler la lecture`;
     if((nf||nj)&&!S.locked)toast(D0.msg)}
   catch(e){console.error(e);D0.msg="⚠️ Lecture impossible : "+(e.message||e)}
-  finally{D0.busy=false;if(S.modal)renderModal();schedule();if(D0.again){D0.again=false;setTimeout(()=>dosAuto(k),50)}}}
-async function autoDossiers(){await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs()}
+  finally{D0.busy=false;if(S.modal)renderModal();schedule();if(D0.again){D0.again=false;setTimeout(()=>dosAuto(k),50)}else if(k==="releves")setTimeout(envoiReleves,200)}}
+async function autoDossiers(){await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs();await envoiReleves()}
 setInterval(autoDossiers,15*60000);
 function dosHtml(k){const P=dosReg(k)||{},D0=DOS[k],J=dosJournal().filter(j=>j.type===k).slice(0,6);
   return `<div class="rinfo">GESCOUNT lit ce dossier au démarrage puis toutes les 15 minutes, même verrouillé ou en petite icône, et range chaque nouveau ${k==="releves"?"relevé":"bulletin"} dans le magasin choisi${k==="bulletins"?" (salarié reconnu par son nom, ou créé)":""}. Les fichiers ne sont jamais modifiés.
@@ -1314,6 +1338,70 @@ async function justifBytes(mag,id){const j=STORE[mag].justifs[id];if(!j)throw ne
   const P=dosReg(j.dos);if(PC&&window.api.dossierLire&&j.rel&&P&&P.dossier&&P.magasin===mag){try{return new Uint8Array(await window.api.dossierLire(j.dos,j.rel))}catch(e){}}
   if(!j.sto)throw new Error("Le PDF n'est pas encore en ligne : il le sera dès que le portable de la comptable l'aura envoyé.");
   const r=await stoReq("GET","authenticated/"+BUCKET+"/"+j.sto);return decBin(new Uint8Array(await r.arrayBuffer()))}
+
+/* ================= v18 : onglet RELEVÉS (relevés bancaires en PDF, mois par mois) =================
+   Le PC qui lit le dossier des relevés (portable de la comptable) garde le chemin du PDF (r.rel) et l'envoie CHIFFRÉ dans
+   Supabase Storage (seau « gescount », <magasin>/r_<id>.bin, champ r.sto), comme les justificatifs : tous les PC connectés peuvent l'ouvrir.
+   Un relevé importé à la main (bouton de BANQUE) est envoyé tout de suite. */
+const RST={busy:false,msg:"",ko:false},RCACHE=new Map();
+async function envoiReleves(){if(!PC||!window.api.dossierLire||!AUTH.key||!AUTH.token||RST.busy)return;RST.busy=true;let n=0;
+  try{for(const m of MAGS){const d=STORE[m.id],fait={};
+      const go=()=>{const F={...fait};for(const k of Object.keys(fait))delete fait[k];change(z=>{for(const k of Object.keys(F))if(z.releves[k])z.releves[k].sto=F[k]},m.id)};
+      for(const [id,r] of Object.entries(d.releves||{})){if(r.sto||!r.rel)continue;const dos=r.dos||"releves",P=dosReg(dos);if(!P||!P.dossier||P.magasin!==m.id)continue;
+        let data;try{data=new Uint8Array(await window.api.dossierLire(dos,r.rel))}catch(e){continue}
+        const path=m.id+"/r_"+id+".bin";await stoReq("POST",BUCKET+"/"+path,await encBin(data));fait[id]=path;n++;if(Object.keys(fait).length>=10)go()}
+      if(Object.keys(fait).length)go()}
+    RST.ko=false;RST.msg=n?n+" relevé(s) mis en ligne":RST.msg}
+  catch(e){console.error(e);RST.ko=true;RST.msg="⚠️ "+(e.message||e)}
+  finally{RST.busy=false;if(n)schedule()}}
+async function envoiRelManuel(mag,ups){let n=0;
+  for(const [rid,u8] of ups){try{const path=mag+"/r_"+rid+".bin";await stoReq("POST",BUCKET+"/"+path,await encBin(u8));RCACHE.set(mag+"|"+rid,u8);change(z=>{if(z.releves[rid])z.releves[rid].sto=path},mag);n++}
+    catch(e){console.error(e);toast("PDF du relevé non mis en ligne : "+(e.message||e));return}}
+  if(n)toast(n+" relevé(s) PDF mis en ligne (onglet RELEVÉS)")}
+const relLocal=(mag,r)=>{const P=dosReg(r.dos||"releves");return !!(PC&&window.api.dossierLire&&r.rel&&P&&P.dossier&&P.magasin===mag)};
+const relDispo=(mag,r)=>!!(r.sto||relLocal(mag,r));
+const RB={get:(m,i)=>relBytes(m,i)}; // (remplaçable pour les tests)
+async function relBytes(mag,id){const r=STORE[mag].releves[id];if(!r)throw new Error("Relevé introuvable");const ck=mag+"|"+id;if(RCACHE.has(ck))return RCACHE.get(ck);let u8=null;
+  if(relLocal(mag,r)){try{u8=new Uint8Array(await window.api.dossierLire(r.dos||"releves",r.rel))}catch(e){}}
+  if(!u8){if(!r.sto)throw new Error(r.rel?"Le PDF n'est pas encore en ligne : il le sera dès que le portable de la comptable l'aura envoyé (dans les 15 minutes s'il est allumé).":"PDF pas encore retrouvé : il le sera à la prochaine lecture du dossier des relevés par le portable de la comptable, puis mis en ligne.");
+    const x=await stoReq("GET","authenticated/"+BUCKET+"/"+r.sto);u8=await decBin(new Uint8Array(await x.arrayBuffer()))}
+  RCACHE.set(ck,u8);if(RCACHE.size>8)RCACHE.delete(RCACHE.keys().next().value);return u8}
+// mois d'un relevé = mois du milieu de sa période (un relevé « du 31/10 au 28/11 » est celui de novembre)
+function relMois(r){if(!r.debut&&!r.fin)return null;const a=Date.parse(r.debut||r.fin),b=Date.parse(r.fin||r.debut);if(!isFinite(a)||!isFinite(b))return null;const m=new Date((a+b)/2);return m.getUTCFullYear()+"-"+String(m.getUTCMonth()+1).padStart(2,"0")}
+const relListe=d=>Object.entries(d.releves).map(([id,r])=>({id,...r,k:relMois(r)})).filter(r=>r.k);
+// le meilleur relevé d'un mois : celui qui a des opérations, pas une « Copie »
+const relTri=(a,b)=>((b.n||0)>0)-((a.n||0)>0)||(/copie/i.test(a.fichier||"")?1:0)-(/copie/i.test(b.fichier||"")?1:0)||(b.n||0)-(a.n||0);
+function vRel(){const y=S.year,nowK=mk(new Date().getFullYear(),new Date().getMonth()),d=D();
+  const G=MAGS.map(m=>{const R=relListe(STORE[m.id]),first=R.map(r=>r.k).sort()[0];
+    return `<tr><td class="l">${esc(m.nom)}</td>${Array.from({length:12},(_,i)=>{const k=mk(y,i),r=R.filter(x=>x.k===k).sort(relTri)[0];
+      if(r){const dispo=relDispo(m.id,r);return `<td><button class="rcell ${r.controle==="ecart"?"ecart":"ok"}" data-relvoir="${m.id}|${r.id}" title="${esc(frDate(r.debut)+" → "+frDate(r.fin)+" · "+(r.fichier||"")+(dispo?"":" · PDF pas encore en ligne"))}">${r.controle==="ecart"?"⚠️":"✓"}<span class="s">${dispo?"📄 ":""}${r.n||0} op.</span></button></td>`}
+      return `<td><span class="rcell ${k>=nowK?"fut":first&&k>first?"manq":"vide"}" title="${k>=nowK?"Mois pas encore terminé":first&&k>first?"Relevé manquant":"Avant le premier relevé importé"}">${k>=nowK||!(first&&k>first)?"·":"manque"}</span></td>`}).join("")}</tr>`}).join("");
+  const L=relListe(d).filter(r=>r.k.slice(0,4)===String(y)).sort((a,b)=>a.k<b.k?1:a.k>b.k?-1:relTri(a,b));
+  const nMan=MAGS.reduce((s,m)=>{const R=relListe(STORE[m.id]),first=R.map(r=>r.k).sort()[0];return s+Array.from({length:12},(_,i)=>mk(y,i)).filter(k=>k<nowK&&first&&k>first&&!R.some(r=>r.k===k)).length},0);
+  const pilote=PC&&dosReg("releves")&&dosReg("releves").dossier;
+  return `<div class="periode"><button class="nav" data-relan="-1" aria-label="Année précédente">‹</button><b style="font:800 20px var(--display);padding:0 6px">${y}</b><button class="nav" data-relan="1" aria-label="Année suivante">›</button><span class="sp"></span><button class="btn" data-go="banque">🏦 Opérations (BANQUE) ›</button></div>
+  <div class="panel"><div class="band">Relevés bancaires ${y} — Banque Populaire</div><div class="scroll"><table class="rgrid"><thead><tr><th></th>${MC.map(m=>`<th>${m}</th>`).join("")}</tr></thead><tbody>${G}</tbody></table></div>
+    <p class="note" style="margin:8px 0 0">Cliquez sur un mois pour lire le relevé PDF. <span class="posi">✓</span> soldes justes · <span style="color:var(--warn)">⚠️</span> écart de solde · <span class="neg">manque</span> = pas de relevé pour ce mois${nMan?` (<b>${nMan}</b> en ${y})`:""}. 📄 = PDF consultable.${pilote&&RST.msg?" · "+esc(RST.msg):""}</p></div>
+  <div class="panel flush" style="margin-top:16px"><div class="band">Relevés ${y} — ${esc(storeNom())}</div>${L.length?`<div class="scroll"><table><thead><tr><th class="l">Mois</th><th class="l">Période</th><th class="l">Fichier</th><th>Opérations</th><th>Solde début</th><th>Solde fin</th><th class="l">Contrôle</th><th></th><th></th></tr></thead><tbody>
+    ${L.map(r=>{const dispo=relDispo(S.store,r);return `<tr class="${r.n?"":"dim"}"><td class="l"><b>${esc(kLbl(r.k))}</b></td><td class="l">${frDate(r.debut)} → ${frDate(r.fin)}</td><td class="l small">${esc(r.fichier||"")}${r.n?"":' <span class="muted">(copie, déjà lue)</span>'}</td><td>${r.n||0}</td><td>${e2(r.soldeDebut)}</td><td>${e2(r.soldeFin)}</td><td class="l">${r.controle==="ok"?'<span class="pill okp">✓ soldes justes</span>':r.controle?`<span class="pill warnp" title="Solde début + opérations ≠ solde fin">écart ${e2(r.ecart)}</span>`:'<span class="muted">soldes non lus</span>'}</td>
+      <td><button class="btn small ${dispo?"primary":""}" data-relvoir="${S.store}|${r.id}" title="${dispo?"Lire le PDF":"PDF pas encore en ligne"}">📄 Voir</button></td><td><button class="btn small" data-delrel="${r.id}">Supprimer</button></td></tr>`}).join("")}
+  </tbody></table></div>`:`<div class="empty-state small">Aucun relevé ${y} pour ${esc(storeNom())}.<br><small>Les relevés arrivent tout seuls depuis le portable de la comptable, ou avec « Importer des relevés » dans BANQUE.</small></div>`}</div>
+  <p class="note">Les PDF sont mis en ligne <b>chiffrés</b> par le portable de la comptable : seuls les comptes GESCOUNT peuvent les ouvrir, et rien n'apparaît dans l'explorateur Windows des PC du magasin.</p>`}
+async function ouvrirReleve(mag,id){const r=STORE[mag].releves[id];if(!r)return;const k=relMois(r);
+  const ov=document.createElement("div");ov.className="jover";ov.id="jover";
+  ov.innerHTML=`<div class="jbox rview" role="dialog" aria-label="Relevé bancaire"><div class="jtop"><div class="jop"><b>${esc(storeNom(mag))} · relevé de ${esc(k?kLbl(k).toLowerCase():"")}</b><div class="small muted">${frDate(r.debut)} → ${frDate(r.fin)} · solde ${e2(r.soldeDebut)} → ${e2(r.soldeFin)} · ${r.n||0} opérations · ${esc(r.fichier||"")}</div></div>
+    <div class="rvbtns"><button class="btn small" data-rz="-1" title="Réduire">−</button><button class="btn small" data-rz="1" title="Agrandir">+</button><span class="rvdl"></span></div><button class="x" data-jclose="1" aria-label="Fermer">✕</button></div>
+    <div class="rvpages"><div class="small" style="color:#fff">Chargement du PDF…</div></div></div>`;
+  let doc=null,zoom=1,tour=0;const box=ov.querySelector(".rvpages");
+  const dessiner=async()=>{const t=++tour,w=Math.round(Math.max(320,Math.min(900,innerWidth-110))*zoom);box.innerHTML="";
+    for(let i=1;i<=doc.numPages;i++){if(t!==tour||!document.body.contains(ov))return;const c=await pageCanvas(doc,i,w);if(t!==tour)return;box.appendChild(c)}};
+  ov.addEventListener("click",e=>{if(e.target===ov||e.target.closest("[data-jclose]")){ov.remove();return}const z=e.target.closest("[data-rz]");if(z&&doc){zoom=Math.max(.5,Math.min(2.5,zoom*(z.dataset.rz==="1"?1.25:0.8)));dessiner()}});
+  document.getElementById("jover")?.remove();document.body.appendChild(ov);
+  try{const u8=await RB.get(mag,id);doc=await pdfDoc(u8);
+    const dl=ov.querySelector(".rvdl"),a=document.createElement("a");a.className="btn small";a.textContent="⬇ Télécharger";a.href=URL.createObjectURL(new Blob([u8],{type:"application/pdf"}));a.download=r.fichier||("Releve-"+(k||"")+".pdf");dl.appendChild(a);
+    if(relLocal(mag,r)&&window.api.dossierOuvrir){const b=document.createElement("button");b.className="btn small";b.textContent="Ouvrir le PDF";b.addEventListener("click",()=>window.api.dossierOuvrir(r.dos||"releves",r.rel).catch(()=>toast("Fichier introuvable")));dl.appendChild(b)}
+    await dessiner()}
+  catch(e){box.innerHTML=`<div class="empty-state small" style="background:var(--surface)">${esc(e.message||e)}</div>`}}
 
 /* ---- rapprochement : opération (débit) ↔ pièces ---- */
 const cts=v=>Math.round(Math.abs(+v||0)*100);
@@ -1481,9 +1569,12 @@ document.addEventListener("click",async e=>{
   if(ds.empf){S.empFilt=ds.empf;render();return}
   if(ds.fiche){S.tab="emp";S.ficheEmp=ds.fiche;S.editEmp=null;render();scrollTo(0,0);return}
   if(ds.editemp){S.editEmp={id:ds.editemp,...d.employes[ds.editemp]};render();scrollTo(0,0);return}
-  if(ds.delemp){const id=ds.delemp,nb=bulsOf(d).filter(b=>b.emp===id).length;if(!await askConfirm(`Supprimer ${empNom(d.employes[id])}${nb?` et ses ${nb} bulletin(s)`:""} ?\nPour un salarié parti, mettez plutôt une date de sortie.`,"Supprimer"))return;
+  if(ds.delemp){const id=ds.delemp,nb=bulsOf(d).filter(b=>b.emp===id).length;if(!await askConfirm(`Supprimer ${empNom(d.employes[id])}${nb?` et ses ${nb} bulletin(s)`:""} ?${nb?"\nSes salaires sortiront aussi de la masse salariale des mois passés.":""}\nPour garder l'historique d'un salarié parti, mettez plutôt une date de sortie (Modifier).\nAnnulable avec la flèche « Annuler ».`,"Supprimer"))return;
     change(x=>{delete x.employes[id];for(const[k,b]of Object.entries(x.bulletins))if(b.emp===id)delete x.bulletins[k];for(const[k,c]of Object.entries(x.conges))if(c.emp===id)delete x.conges[k]});S.editEmp=null;S.ficheEmp=null;render();return}
-  if(ds.editbul){S.editBul={id:ds.editbul,...d.bulletins[ds.editbul]};if(S.tab!=="sal"&&S.tab!=="emp")S.tab="sal";render();scrollTo(0,0);return}
+  if(ds.newbulemp){S.editBul={emp:ds.newbulemp,mois:curK()};render();scrollTo(0,0);return}
+  if(ds.relvoir){const [m,r]=ds.relvoir.split("|");ouvrirReleve(m,r);return}
+  if(ds.relan){S.year+=+ds.relan;render();return}
+  if(ds.editbul){S.editBul={id:ds.editbul,...d.bulletins[ds.editbul]};S.tab="emp";render();scrollTo(0,0);return}
   if(ds.delbul){const id=ds.delbul;if(!await askConfirm("Supprimer ce bulletin ?","Supprimer"))return;change(x=>{delete x.bulletins[id]});S.editBul=null;render();return}
   if(ds.opf){S.opFilt=ds.opf;render();return}
   if(ds.justif){ouvrirJustifs(ds.justif);return}
@@ -1525,6 +1616,7 @@ document.addEventListener("change",e=>{const t=e.target,ds=t.dataset;
   if(t.id==="bulFile"){const f=[...t.files];t.value="";if(f.length)importBul(f);return}
   if(t.id==="opPole"){S.opPole=t.value;render();return}
   if(ds.dosdepuis){const k=ds.dosdepuis;window.api.dossierSet(k,{depuis:t.value||""}).then(async()=>{S.poste=await window.api.posteGet();toast(t.value?DOS[k].nom+" importés à partir de "+kLbl(t.value).toLowerCase():"Tous les fichiers seront importés")});return}
+  if(ds.interim){const v=parseNum(t.value);if(Number.isNaN(v)){toast("Montant non reconnu");return}change(x=>{x.interim=x.interim||{};if(v==null)delete x.interim[ds.interim];else x.interim[ds.interim]=v});toast(v==null?"Intérim : montant du relevé bancaire":"Intérim enregistré");return}
   if(ds.ca){const v=parseNum(t.value);if(Number.isNaN(v)){toast("Montant non reconnu");return}change(x=>{if(v==null)delete x.ca[ds.ca];else x.ca[ds.ca]=v});return}
   if(ds.polenom){const id=ds.polenom,v=t.value.trim();if(v)change(x=>{x.poles[id].nom=v});return}
   if(ds.oppole){const id=ds.oppole,p=t.value,d=D(),o=d.ops[id],tr=o.tiers||tiers(o.lib);let n=0;
@@ -1567,7 +1659,7 @@ if(PC&&window.api.updateCheck){let last=0;const auto=()=>{if(Date.now()-last<600
       if(r.status==="new"){await Promise.all(Object.values(SAVEQ));await new Promise(f=>setTimeout(f,2000));const x=await window.api.updateApply(majUrl());if(x.status==="done")return;soir=true}}catch(e){soir=true}
     S.majBusy=false};
   setInterval(()=>{const n=new Date(),dd=n.toDateString();if(n.getHours()>=H&&fait!==dd){fait=dd;soir=true}if(soir)soirGo()},60000)}
-window.GESCOUNT={sync:SYNC,store:STORE,S,parseReleve,parseBulletin,parseCsv,lignes,render,tiers,classer,parseJustif,rappro,enregistrerJustifs,ouvrirJustifs,envoiJustifs,norm,pdfPages,enregistrerReleve,opsAll,salaireAuto,etatJustif,change,JB,hideLock}; // pour le diagnostic et les tests
+window.GESCOUNT={sync:SYNC,store:STORE,S,parseReleve,parseBulletin,parseCsv,lignes,render,tiers,classer,parseJustif,rappro,enregistrerJustifs,ouvrirJustifs,envoiJustifs,norm,pdfPages,enregistrerReleve,opsAll,salaireAuto,etatJustif,change,JB,RB,hideLock,interim,masseTot,relMois}; // pour le diagnostic et les tests
 showLock("");render();
 if(PC&&window.api.posteGet)(async()=>{try{S.poste=await window.api.posteGet()}catch(e){S.poste=null}
   try{if(window.api.dossierLister){await window.api.dossierLister("justificatifs");S.justifOk=true}}catch(e){S.justifOk=false}
