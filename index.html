@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="24">
+<meta name="gc-version" content="25">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -446,7 +446,7 @@ button.rcell{cursor:pointer}button.rcell:hover{border-color:var(--fg)}
 .rcell.ok{background:var(--good-soft);color:var(--good);border-color:var(--good)}.rcell.ecart{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
 .rcell.manq{background:transparent;color:var(--bad);border:1px dashed var(--bad)}.rcell.fut,.rcell.vide{border-style:dotted;opacity:.55}
 .rcell .s{font-weight:500;font-size:10.5px}
-.jbox.rview{max-width:980px}.rvpages{overflow:auto;max-height:calc(100vh - 170px);background:#8a8f8c;padding:10px;border-radius:8px}
+.jbox.rview{max-width:980px}.mdch{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-bottom:8px}.mdlines{max-height:calc(100vh - 300px);overflow:auto;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px;font:12px/1.7 ui-monospace,Consolas,monospace;background:var(--surface,#fff)}.mdlines .ml{white-space:pre-wrap}.mdpg{font:700 11px var(--body,system-ui);color:var(--muted);margin:6px 0 2px;border-top:1px dashed var(--line,#ccc)}.mtok{font:inherit;border:1px solid #9bc7a6;background:#eaf6ee;border-radius:4px;padding:0 3px;cursor:pointer;color:inherit}.mtok.d{border-color:#9fb8e6;background:#eaf0fb}.mtok.c{border-color:#d9c58f;background:#fbf5e4}.mtok:disabled{border-color:transparent;background:none;cursor:default}.mtok.sel{background:#237a3b;color:#fff;border-color:#237a3b}.rvpages{overflow:auto;max-height:calc(100vh - 170px);background:#8a8f8c;padding:10px;border-radius:8px}
 .rvpages canvas{display:block;margin:0 auto 10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
 .rvbtns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .jbox{background:var(--surface,#fff);color:var(--fg,#18231b);border-radius:12px;max-width:760px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=24,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=25,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -613,7 +613,7 @@ async function encTxt(key,txt){const iv=crypto.getRandomValues(new Uint8Array(12
 async function decTxt(key,j){const o=JSON.parse(j);if(!o||o.gescount!=="chiffre")throw new Error("format");return td.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(o.iv)},key,unb64(o.ct)))}
 
 /* ---------- données ---------- */
-function newD(){return{employes:{},bulletins:{},ops:{},releves:{},conges:{},ca:{},justifs:{},interim:{},
+function newD(){return{employes:{},bulletins:{},ops:{},releves:{},conges:{},ca:{},justifs:{},interim:{},modeles:{},
   poles:Object.fromEntries(POLES0.map(([id,nom],i)=>[id,{nom,ordre:i}])),regles:Object.fromEntries([...REGLES0.map(([m,p],i)=>["r"+i,{motif:m,pole:p}]),...REGLES2.map(([m,p],i)=>["r2_"+i,{motif:m,pole:p}]),...REGLES3.map(([m,p],i)=>["r3_"+i,{motif:m,pole:p}])]),reglesV:3}}
 function norm(d){const n=newD(),o=d&&typeof d==="object"?d:{};for(const k of Object.keys(n))if(o[k]&&typeof o[k]==="object"&&!Array.isArray(o[k]))n[k]=o[k];
   if(o.regles){n.reglesV=o.reglesV||1;if(n.reglesV<2){REGLES2.forEach(([m,p],i)=>{if(!Object.values(n.regles).some(x=>nk(x.motif)===nk(m)))n.regles["r2_"+i]={motif:m,pole:p}});n.reglesV=2}
@@ -1513,6 +1513,74 @@ function hashStr(s){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){
   h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
   return (h2>>>0).toString(36)+(h1>>>0).toString(36)}
 const isoFr=s=>{const m=String(s||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);return m?y4(m[3])+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):null};
+/* v25 : ================= FACTURE MODÈLE (lecteur commun) =================
+   Pour un document non lu : on clique sur le TTC puis la date (et si on veut HT, TVA, n°, échéance).
+   On retient le texte écrit juste avant chaque valeur (ex. « Net à payer ») et son rang sur la ligne ; la règle sert ensuite
+   à lire tous les documents de ce fournisseur. Règles rangées dans d.modeles[fid] des DEUX magasins (synchronisées en ligne). */
+const MODF=(()=>{
+const RD=/(?<![\d])(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d\d|\d\d)(?![\d])/g;
+const RC=/(?<![A-Z0-9])[A-Z0-9][A-Z0-9\-\/]*\d[A-Z0-9\-\/]*(?![A-Z0-9])/gi;
+function toks(t){const o=[],pris=[];const libre=(a,b)=>!pris.some(([x,y])=>a<y&&b>x);let m;
+  RD.lastIndex=0;while((m=RD.exec(t))){if(+m[2]>=1&&+m[2]<=12&&+m[1]>=1&&+m[1]<=31){o.push({type:"d",s:m[0],a:m.index,b:m.index+m[0].length});pris.push([m.index,m.index+m[0].length])}}
+  for(const x of LECTEUR.montants(t)){if(libre(x.i,x.i+x.len)){o.push({type:"n",s:t.substr(x.i,x.len),v:Math.abs(x.v),a:x.i,b:x.i+x.len});pris.push([x.i,x.i+x.len])}}
+  RC.lastIndex=0;while((m=RC.exec(t))){const a=m.index,b=a+m[0].length;if(m[0].length>=3&&libre(a,b)){o.push({type:"c",s:m[0],a,b});pris.push([a,b])}}
+  return o.sort((x,y)=>x.a-y.a)}
+const mots=s=>String(s).replace(/[\d.,:;€%\-\/()*#°]+/g," ").trim().split(/\s+/).filter(w=>/[a-z]/i.test(w));
+function lab(L,i,tok){let w=mots(L[i].slice(0,tok.a)).slice(-3);if(nk(w.join("")).length>=3)return nk(w.join(""));
+  for(let j=i-1;j>=0&&j>=i-3;j--){w=mots(L[j]).slice(-3);if(nk(w.join("")).length>=3)return "^"+nk(w.join(""))}return "^"}
+function places(L,type){const out=[];L.forEach((l,i)=>{const cnt={};toks(l).filter(x=>x.type===type).forEach(tok=>{const lb=lab(L,i,tok);cnt[lb]=cnt[lb]||0;out.push({i,tok,l:lb,k:cnt[lb]++})})});return out}
+const iso=s=>{const m=String(s).match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);if(!m)return null;let y=+m[3];if(y<100)y+=2000;return y+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[1]).padStart(2,"0")};
+function val(L,regle){if(!regle)return null;const P=places(L,regle.t).filter(p=>p.l===regle.l&&p.k===regle.k);if(!P.length)return null;
+  const p=regle.t==="n"?P[P.length-1]:P[0];return regle.t==="n"?p.tok.v:regle.t==="d"?iso(p.tok.s):p.tok.s}
+const CHAMPS=[["ttc","Total TTC","n",1],["date","Date de la facture","d",1],["ht","Total HT","n"],["tva","TVA","n"],["num","N° de facture","c"],["ech","Échéance","d"]];
+// applique une règle à un document (lignes texte) ; r = résultat du lecteur (non lu) ; renvoie r complété ou null
+function appliquer(L,mod,r,nom){const v={};for(const [k] of CHAMPS)v[k]=val(L,mod[k]);if(v.ttc==null||!v.date)return null;
+  const N=LECTEUR.lireNom(nom||"");const x={...r,ttc:Math.round(v.ttc*100)/100,date:v.date,ht:v.ht,tva:v.tva,num:v.num||r.num,ech:v.ech||r.ech||N.ech||null,src:"modele"};
+  if(mod.four&&(!r.four||r.four==="?"||/^x:/.test(r.fid||"")))x.four=mod.four;
+  const okH=v.ht!=null&&v.tva!=null&&Math.abs(v.ht+v.tva-v.ttc)<0.02,okN=N.ttc!=null&&Math.abs(Math.abs(N.ttc)-v.ttc)<0.011;
+  if(N.ttc!=null&&!okN){x.statut="verif";x.note="facture modèle : "+v.ttc+" €, nom du fichier : "+N.ttc+" €"}
+  else{x.statut="ok";x.note="lu par la facture modèle"+(okH?" (HT + TVA = TTC)":okN?" (= nom du fichier)":"")}
+  if(N.ttc!=null&&N.ttc<0)x.t="avoir";return x}
+return {toks,places,lab,val,appliquer,CHAMPS,iso}})();
+const modelesTous=()=>{const o={};for(const m of MAGS)Object.assign(o,(STORE[m.id]&&STORE[m.id].modeles)||{});return o};
+// relit avec la règle tous les documents non lus de ce fournisseur (deux magasins) ; renvoie le nombre de documents débloqués
+async function modRelire(fid,fid2){let n=0;
+  for(const m of MAGS){const d=STORE[m.id];if(!d)continue;
+    for(const [id,j] of Object.entries(d.justifs||{})){if(j.t!=="fac"||j.statut||(j.fid!==fid&&j.fid!==fid2))continue;
+      try{const u8=await JB.get(m.id,id),x=parseJustif(await pdfPages(u8),j.fichier||"",j.rel||"");
+        if(x&&x.t==="fac"&&x.statut){change(z=>{if(z.justifs[id])z.justifs[id]={...z.justifs[id],nat:x.nat,four:x.four,ttc:x.ttc,montant:x.ttc,ht:x.ht,tva:x.tva,num:x.num,date:x.date,ech:x.ech,src:x.src,statut:x.statut,note:x.note,fid:x.fid}},m.id);n++}}catch(e){console.error(e)}}}
+  return n}
+async function modOuvrir(mag,id){const j=STORE[mag].justifs[id];if(!j)return;
+  const ov=document.createElement("div");ov.className="jover";ov.id="jover";
+  ov.innerHTML=`<div class="jbox rview" role="dialog" aria-label="Facture modèle"><div class="jtop"><div class="jop"><b>📄 Facture modèle — ${esc(j.four||"?")}</b><div class="small muted">${esc(j.fichier||"")}</div></div><button class="x" data-jclose="1" aria-label="Fermer">✕</button></div><div class="mdbody"><div class="small">Lecture du PDF…</div></div></div>`;
+  document.getElementById("jover")?.remove();document.body.appendChild(ov);
+  let L=null,lignesP=null,fidLu=null;const M={four:j.four&&j.four!=="?"?j.four:"",sel:{},cur:"ttc"};const body=ov.querySelector(".mdbody");
+  const dessiner=()=>{const C=MODF.CHAMPS,need=C.filter(c=>c[3]&&!M.sel[c[0]]);const typ=(C.find(c=>c[0]===M.cur)||[])[2];
+    const vals=Object.fromEntries(C.map(([k])=>[k,M.sel[k]?MODF.val(L,M.sel[k]):null]));
+    let h=`<p class="note" style="margin:0 0 8px">Choisissez une case ci-dessous, puis <b>cliquez sur la valeur dans la facture</b>. Total TTC et date sont obligatoires. GESCOUNT retient le texte écrit juste avant (ex. « Net à payer ») pour lire les factures suivantes de ce fournisseur, dans les deux magasins.</p>
+      <div class="mdch">${C.map(([k,l,t,req])=>`<button class="chip" data-mdf="${k}" aria-pressed="${M.cur===k}">${l}${req?" *":""}<span class="c">${vals[k]!=null?esc(t==="n"?e2(vals[k]):t==="d"?frDate(vals[k]):vals[k]):"—"}</span></button>`).join("")}
+      <label class="dfsel" style="margin-left:8px"><span>Fournisseur</span><input data-mdfour="1" value="${esc(M.four)}" placeholder="Nom du fournisseur" style="width:200px"></label></div>
+      <div class="mdlines">`;
+    let pg=0;lignesP.forEach((n,p)=>{h+=`<div class="mdpg">Page ${p+1}</div>`;for(let i=pg;i<pg+n;i++){const t=L[i];let s="",a=0;
+      for(const tok of MODF.toks(t)){s+=esc(t.slice(a,tok.a));const on=Object.entries(M.sel).find(([,r])=>r.i===i&&r.a===tok.a);
+        s+=`<button class="mtok ${tok.type}${on?" sel":""}" data-mt="${i}:${tok.a}" ${tok.type===typ||on?"":"disabled"} title="${on?esc((C.find(c=>c[0]===on[0])||[])[1]):""}">${esc(tok.s)}</button>`;a=tok.b}
+      h+=`<div class="ml">${s}${esc(t.slice(a))}</div>`}pg+=n});
+    h+=`</div><div class="rpb" style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn small" data-mdreset="1">Recommencer</button><button class="btn small primary" data-mdsave="1" ${need.length?"disabled":""}>✓ Enregistrer la facture modèle</button></div>`;
+    body.innerHTML=h};
+  ov.addEventListener("input",e=>{if(e.target.dataset.mdfour)M.four=e.target.value});
+  ov.addEventListener("click",async e=>{if(e.target===ov||e.target.closest("[data-jclose]")){ov.remove();return}const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.mdf){M.cur=b.dataset.mdf;dessiner();return}
+    if(b.dataset.mdreset){M.sel={};M.cur="ttc";dessiner();return}
+    if(b.dataset.mt){const [i,a]=b.dataset.mt.split(":").map(Number),tok=MODF.toks(L[i]).find(x=>x.a===a);if(!tok)return;
+      const pl=MODF.places(L,tok.type).find(p=>p.i===i&&p.tok.a===a);M.sel[M.cur]={t:tok.type,l:pl.l,k:pl.k,i,a};
+      const nx=MODF.CHAMPS.find(c=>!M.sel[c[0]]&&(c[3]||!MODF.CHAMPS.filter(z=>z[3]).some(z=>!M.sel[z[0]])));M.cur=nx?nx[0]:M.cur;dessiner();return}
+    if(b.dataset.mdsave){const fid=fidLu||j.fid||"x:"+nk(M.four).replace(/ /g,"");const mod={four:M.four.trim().toUpperCase()||j.four,cree:todayISO(),exemple:j.fichier||""};
+      for(const [k,r] of Object.entries(M.sel))mod[k]={t:r.t,l:r.l,k:r.k};
+      for(const m of MAGS)change(z=>{z.modeles=z.modeles||{};z.modeles[fid]=mod},m.id);
+      b.disabled=true;b.textContent="Relecture des documents…";const n=await modRelire(fid,j.fid);ov.remove();toast(n?n+" document(s) de "+mod.four+" débloqué(s)":"Facture modèle enregistrée");render()}});
+  try{const pages=await pdfPages(await JB.get(mag,id)),LL=pages.map(p=>lignes(p));L=LL.flat().map(l=>l.text);lignesP=LL.map(p=>p.length);try{const r=LECTEUR.lire(LL,j.rel||j.fichier||"");if(r&&r.fid)fidLu=r.fid}catch(_){}
+    if(L.join("").replace(/\s/g,"").length<60){body.innerHTML=`<div class="empty-state small">Ce PDF est une image (scanné) : il n'y a pas de texte à lire.<br><small>Il se lit par le nom du fichier (« FOURNISSEUR jj.mm.aa montant€ »).</small></div>`;return}
+    dessiner()}catch(e){body.innerHTML=`<div class="empty-state small">${esc(e.message||e)}</div>`}}
 function parseJustif(pages,nom,rel){
   const LL=pages.map(p=>lignes(p)),L=LL.flat().map(l=>l.text),T=L.join("\n");
   const g=re=>{const m=T.match(re);return m?m[1].trim():""};
@@ -1547,7 +1615,8 @@ function parseJustif(pages,nom,rel){
     if(!date||!effets.length)return null;
     return {t:"lcr",date,montant:Math.round(sum(effets,e=>e.montant)*100)/100,effets,rlcs:effets.map(e=>e.rlc).filter(Boolean),fichier:nom}}
   // 4) v22 : lecteur commun — factures et avoirs de tous les fournisseurs (règles écrites, format par format ; scans : nom du fichier)
-  const x=LECTEUR.lire(LL,rel||nom);if(!x||x.t==="autre")return null;
+  let x=LECTEUR.lire(LL,rel||nom);if(!x||x.t==="autre")return null;
+  if(!x.statut){const mo=modelesTous()[x.fid];if(mo){const y=MODF.appliquer(L,mo,x,nom);if(y)x=y}} // v25 : facture modèle
   return {t:"fac",nat:x.t,four:x.four,fid:x.fid,cat:x.cat,num:x.num,date:x.date,ech:x.ech,ht:x.ht,tva:x.tva,ttc:x.ttc,montant:x.ttc,src:x.src,statut:x.statut,note:x.note,fichier:nom,...(x.rayon?{rayon:x.rayon}:{})}}
 function justifCle(j){if(j.t==="fac")return["fac",j.fid,j.nat,j.num||"",j.date||"",j.ttc??"",j.statut?"":String(j.fichier||"").replace(/ - Copie( \(\d+\))?(?=\.pdf$)/i,"")].join("|");return j.t==="cyber"?["cyber",j.date,j.montant,nk(j.benef),nk(j.motif)].join("|"):j.t==="diapar"?["diapar",j.rlc,j.montant].join("|"):["lcr",j.date,j.montant,(j.rlcs||[]).join(",")||j.effets.map(e=>e.ref).join(",")].join("|")}
 // enregistre un lot de pièces (une seule modification) ; renvoie le nombre de nouvelles
@@ -1650,7 +1719,7 @@ const docAdd=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n
 function docMode(o){if(!o)return"nt";const L=nk(o.lib||"");return/\bLCR\b/.test(L)?"lcr":/\bPRLV\b|\bPRELEVEMENT\b/.test(L)?"prlv":/\bCB\b|\bCARTE\b|\bFACTURE CARTE\b/.test(L)?"cb":/\bCHQ\b|\bCHEQUE\b/.test(L)?"chq":/\bVIR\b|\bVIREMENT\b|\bEVI\b/.test(L)?"vir":"autre"}
 function docItems(d,pay){const out=[];
   for(const [id,j] of Object.entries(d.justifs||{})){let x=null;
-    if(j.t==="fac"){const av=j.nat==="avoir";x={id,ty:av?"avoir":"fac",four:j.four||"?",fid:j.fid||nk(j.four||"?"),cat:j.cat||"",num:j.num||"",date:j.date||"",lu:j.lu,ech:j.ech||"",ht:j.ht,tva:j.tva,ttc:j.ttc!=null?(av?-1:1)*j.ttc:null,statut:j.statut,note:j.note||"",fichier:j.fichier||"",rel:j.rel||"",fc:formatChange(d,j),payable:!!j.statut&&!av&&j.cat!=="recettes"}}
+    if(j.t==="fac"){const av=j.nat==="avoir";x={id,ty:av?"avoir":"fac",four:j.four||"?",fid:j.fid||nk(j.four||"?"),cat:j.cat||"",num:j.num||"",date:j.date||"",lu:j.lu,ech:j.ech||"",ht:j.ht,tva:j.tva,ttc:j.ttc!=null?(av?-1:1)*j.ttc:null,statut:j.statut,src:j.src,note:j.note||"",fichier:j.fichier||"",rel:j.rel||"",fc:formatChange(d,j),payable:!!j.statut&&!av&&j.cat!=="recettes"}}
     else if(j.t==="diapar")x={id,ty:"rlc",four:"DIAPAR",fid:"diapar",cat:"marchandises",num:j.rlc||"",date:j.date||"",ech:j.ech||"",ttc:Math.abs(j.montant||0),statut:"ok",fichier:j.fichier||"",rel:j.rel||"",payable:true,info:(j.pieces||[]).length?(j.pieces.length+" pièce(s)"):""};
     else if(j.t==="lcr")x={id,ty:"lcr",four:[...new Set((j.effets||[]).map(e=>e.tireur).filter(Boolean))].join(", ")||"DIAPAR",fid:"lcr",cat:"marchandises",num:(j.rlcs||[]).join(" "),date:j.date||"",ech:"",ttc:Math.abs(j.montant||0),statut:"ok",fichier:j.fichier||"",rel:j.rel||"",payable:true,info:(j.effets||[]).length?(j.effets.length+" effet(s)"):""};
     else if(j.t==="cyber")x={id,ty:"cyber",four:j.benef||"Virement",fid:"cy:"+nk(j.benef||""),cat:"",num:j.motif||"",date:j.date||"",ech:"",ttc:Math.abs(j.montant||0),statut:"ok",fichier:j.fichier||"",rel:j.rel||"",payable:true};
@@ -1692,12 +1761,12 @@ function vDoc(){const d=D(),y=String(S.year),pay=payeesPar(d),q=nk(S.docText||""
   const row=(t,html)=>`<div class="dfrow"><span class="dflab">${t}</span><div class="chips">${html}</div></div>`;
   const sel=(k,lab,opts)=>`<label class="dfsel"><span>${lab}</span><select data-docsel="${k}">${opts.map(([v,l])=>`<option value="${esc(v)}"${(F[k]||"")===v?" selected":""}>${esc(l)}</option>`).join("")}</select></label>`;
   const nAct=Object.values(F).filter(v=>v).length+(q?1:0);
-  const st=x=>x.etat==="fc"?`<span class="pill warnp" title="${esc(x.note)}">⚠️ format changé ?</span>`:x.etat==="nonlu"?`<span class="pill warnp" title="${esc(x.note)}">non lu</span>`:x.etat==="verif"?`<span class="pill warnp" title="${esc(x.note)}">à vérifier</span>`:x.etat==="nom"?`<span class="pill okp" title="PDF scanné : date et montant lus dans le nom du fichier">nom du fichier</span>`:`<span class="pill okp">✓ lu</span>`;
+  const st=x=>x.etat==="fc"?`<span class="pill warnp" title="${esc(x.note)}">⚠️ format changé ?</span>`:x.etat==="nonlu"?`<span class="pill warnp" title="${esc(x.note)}">non lu</span>`:x.etat==="verif"?`<span class="pill warnp" title="${esc(x.note)}">à vérifier</span>`:x.etat==="nom"?`<span class="pill okp" title="PDF scanné : date et montant lus dans le nom du fichier">nom du fichier</span>`:x.src==="modele"?`<span class="pill okp" title="Lu grâce à la facture modèle du fournisseur">✓ modèle</span>`:`<span class="pill okp">✓ lu</span>`;
   const pj=x=>x.mode==="np"?"":x.opo?`<button class="alink" data-docop="${x.op}" title="${esc(x.opo.lib)}">✓ ${frD(x.opo.date)}</button><div class="small muted">${DOC_MO[x.mode]}</div>`:(x.payable&&x.ech&&x.ech<T&&x.ty==="fac"?`<span class="neg small">non trouvé</span>`:`<span class="muted">—</span>`);
   const th=(k,l,cls)=>{const on=so.k===k;return `<th class="${cls||""} dsort" data-docsort="${k}" title="Trier">${l}${on?(so.dir<0?" ▼":" ▲"):""}</th>`};
   const lig=x=>`<tr class="${x.statut?"":"dim"}"><td class="l nowrap">${x.date?frDate(x.date):"—"}</td><td class="l"><b>${esc(x.four)}</b>${x.ty!=="fac"?` <span class="pill ${x.ty==="avoir"?"okp":"dty"}">${esc(DOC_TY[x.ty])}</span>`:""}<div class="small muted" title="${esc(x.rel)}">${esc(x.fichier)}</div></td><td class="l small">${esc(DOC_CAT[x.cat]||x.cat||"")}</td><td class="l small">${esc(x.num)}${x.info?`<div class="muted">${esc(x.info)}</div>`:""}</td>
     <td>${x.ht!=null?e2(x.ht):""}</td><td>${x.tva!=null?e2(x.tva):""}</td><td><b>${x.ttc!=null?e2(x.ttc):"—"}</b></td><td class="l nowrap">${x.ech?frDate(x.ech):""}</td><td class="l nowrap">${pj(x)}</td><td class="l">${st(x)}${x.note?`<div class="small muted">${esc(x.note)}</div>`:""}</td>
-    <td><button class="btn small" data-piece="${S.store}|${x.id}">📄 Voir</button></td></tr>`;
+    <td class="nowrap"><button class="btn small" data-piece="${S.store}|${x.id}">📄 Voir</button>${(x.etat==="nonlu"||x.etat==="fc")&&(x.ty==="fac"||x.ty==="avoir")&&!/scan/.test(x.note)?`<div><button class="btn small" data-docmod="${x.id}" title="Montrer à GESCOUNT où lire le total et la date : les documents de ce fournisseur se liront ensuite tout seuls">📄 Facture modèle</button></div>`:""}</td></tr>`;
   let body="",last=null,shown=L.slice(0,500);
   if(G){const tots={},gL={};L.forEach(x=>{const g=grpOf(x);(gL[g]=gL[g]||[]).push(x)});for(const g in gL)tots[g]={n:gL[g].length,t:sumT(gL[g])};
     shown.forEach(x=>{const g=grpOf(x);if(g!==last){last=g;body+=`<tr class="dgrp"><td class="l" colspan="6"><b>${esc(g)}</b> <span class="muted">· ${tots[g].n} doc.</span></td><td><b>${e2(tots[g].t)}</b></td><td colspan="4"></td></tr>`}body+=lig(x)})}
@@ -1721,7 +1790,8 @@ function vDoc(){const d=D(),y=String(S.year),pay=payeesPar(d),q=nk(S.docText||""
   ${L.length?`<div class="scroll"><table><thead><tr>${th("date","Date","l")}${th("four","Fournisseur","l")}<th class="l">Catégorie</th><th class="l">N°</th><th>HT</th><th>TVA</th>${th("ttc","TTC")}${th("ech","Échéance","l")}${th("paye","Payée le","l")}<th class="l">Lecture</th><th></th></tr></thead><tbody>
   ${body}</tbody></table></div>${L.length>500?`<p class="note" style="margin:8px">500 premiers documents affichés : affinez avec les filtres.</p>`:""}`
   :`<div class="empty-state small">${all.length?"Aucun document pour ces filtres.":`Aucun document lu pour ${esc(storeNom())} en ${y}.<br><small>Ils arrivent tout seuls depuis le portable de la comptable (Réglages › Ce PC › dossier des justificatifs de l'année).</small>`}</div>`}</div>
-  <p class="note">Lecture commune des documents : <b>règles écrites fournisseur par fournisseur</b> (pas d'IA). Le montant est confirmé par le nom du fichier de la comptable, ou par HT + TVA = TTC. Un PDF scanné est lu par son nom (« FOURNISSEUR jj.mm.aa montant€ ECHE jj.mm »). <b>Paiement</b> = opération bancaire retrouvée (carte, prélèvement, LCR, virement…). Les totaux comptent les factures moins les avoirs (les relevés DIAPAR, avis LCR et virements ne s'ajoutent pas, pour ne pas compter deux fois). Cliquez sur un titre de colonne pour trier.</p>`}
+  <p class="note">Lecture commune des documents : <b>règles écrites fournisseur par fournisseur</b> (pas d'IA). Le montant est confirmé par le nom du fichier de la comptable, ou par HT + TVA = TTC. Un PDF scanné est lu par son nom (« FOURNISSEUR jj.mm.aa montant€ ECHE jj.mm »). <b>Paiement</b> = opération bancaire retrouvée (carte, prélèvement, LCR, virement…). Les totaux comptent les factures moins les avoirs (les relevés DIAPAR, avis LCR et virements ne s'ajoutent pas, pour ne pas compter deux fois). Cliquez sur un titre de colonne pour trier. <b>Non lu</b> : bouton « 📄 Facture modèle » pour apprendre à GESCOUNT à lire ce fournisseur.</p>
+  ${(()=>{const M=Object.entries(modelesTous());return M.length?`<details class="panel" style="padding:10px 14px"><summary style="cursor:pointer;font-weight:700">Factures modèles (${M.length})</summary><table style="margin-top:8px"><tbody>${M.sort((a,b)=>a[1].four.localeCompare(b[1].four)).map(([fid,m])=>`<tr><td class="l"><b>${esc(m.four)}</b><div class="small muted">${esc(m.exemple||"")}</div></td><td class="l small">${["ttc","date","ht","tva","num","ech"].filter(k=>m[k]).map(k=>({ttc:"TTC",date:"date",ht:"HT",tva:"TVA",num:"n°",ech:"échéance"})[k]).join(", ")}</td><td class="l small">${m.cree?frDate(m.cree):""}</td><td><button class="btn small" data-moddel="${esc(fid)}">${S.modDel===fid?"Confirmer ?":"Supprimer"}</button></td></tr>`).join("")}</tbody></table></details>`:""})()}`}
 async function ouvrirPiece(mag,id){const j=STORE[mag].justifs[id];if(!j)return;
   const ov=document.createElement("div");ov.className="jover";ov.id="jover";
   ov.innerHTML=`<div class="jbox rview" role="dialog" aria-label="Document"><div class="jtop"><div class="jop"><b>${esc(j.four||"Document")} · ${j.ttc!=null?e2((j.nat==="avoir"?-1:1)*j.ttc):"montant non lu"}</b><div class="small muted">${j.num?"n° "+esc(j.num)+" · ":""}${j.date?frDate(j.date):""}${j.ech?" · échéance "+frDate(j.ech):""} · ${esc(j.fichier||"")}</div></div>
@@ -1946,6 +2016,8 @@ document.addEventListener("click",async e=>{
   if(ds.docf){S.docF=ds.docf;render();return}
   if(ds.docset){S.docFl=S.docFl||{};S.docFl[ds.docset]=S.docFl[ds.docset]===ds.v?"":ds.v;render();return}
   if(ds.docreset){S.docFl={};S.docText="";render();return}
+  if(ds.docmod){modOuvrir(S.store,ds.docmod);return}
+  if(ds.moddel){if(S.modDel!==ds.moddel){S.modDel=ds.moddel;render();return}S.modDel=null;for(const m of MAGS)change(z=>{if(z.modeles)delete z.modeles[ds.moddel]},m.id);render();return}
   if(ds.doccat){S.docCat=ds.doccat;render();return}
   if(ds.piece){const [m,id]=ds.piece.split("|");ouvrirPiece(m,id);return}
   if(ds.docop){const o=d.ops[ds.docop];if(o){S.tab="banque";S.year=+o.date.slice(0,4);S.month=+o.date.slice(5,7)-1;S.opFilt="tout";render();setTimeout(()=>ouvrirJustifs(ds.docop),60)}return}

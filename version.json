@@ -1,1 +1,1 @@
-{"version": 24, "note": "DOCUMENTS : filtres par type (factures, avoirs, relevés DIAPAR, LCR, Cyber+), paiement (CB, prélèvement, LCR, virement…), fournisseur, catégorie, mois, montant, échéance, lecture ; tri par colonne ; regroupement"}
+{"version": 25, "note": "DOCUMENTS : bouton Facture modèle sur un document non lu (cliquer sur le TTC, la date, et si on veut HT, TVA, n°, échéance) : les documents de ce fournisseur se lisent ensuite tout seuls, dans les deux magasins"}
