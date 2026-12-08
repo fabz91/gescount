@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="23">
+<meta name="gc-version" content="24">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=23,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=24,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1640,28 +1640,88 @@ function vRel(){const y=S.year,nowK=mk(new Date().getFullYear(),new Date().getMo
 const DOC_CAT={marchandises:"Marchandises",prestataires:"Prestataires",energie:"Énergie",telecom:"Téléphone / internet",loyer:"Loyer et charges",interim:"Intérim",assurances:"Assurances",vehicules:"Véhicules",taxes:"Taxes",recettes:"Recettes",fournitures:"Fournitures",cotisations:"Cotisations",banque:"Banque",divers:"Divers"};
 // un document non lu d'un fournisseur dont au moins 3 autres documents se lisent bien : son format a sans doute changé (à signaler)
 function formatChange(d,j){if(j.t!=="fac"||j.statut||!j.fid||/^x:/.test(j.fid))return false;let n=0;for(const x of Object.values(d.justifs||{}))if(x.t==="fac"&&x.fid===j.fid&&x.statut==="ok"&&++n>=3)return true;return false}
-function vDoc(){const d=D(),y=String(S.year),pay=payeesPar(d),q=nk(S.docText||""),F=S.docF||"tout",C=S.docCat||"";
-  const all=Object.entries(d.justifs||{}).filter(([,j])=>j.t==="fac").map(([id,j])=>({id,...j})).filter(j=>(j.date||j.lu||"").slice(0,4)===y||(!j.date&&!j.statut));
-  const base=all.filter(j=>!C||j.cat===C);
-  const est={tout:j=>true,fac:j=>j.statut&&j.nat!=="avoir",av:j=>j.nat==="avoir",payee:j=>j.statut&&j.nat!=="avoir"&&j.cat!=="recettes"&&pay[j.id],nonpayee:j=>j.statut&&j.nat!=="avoir"&&j.cat!=="recettes"&&!pay[j.id],verif:j=>j.statut==="verif",nonlus:j=>!j.statut};
-  const cnt=k=>base.filter(est[k]).length;
-  const L=base.filter(est[F]||est.tout).filter(j=>!q||nk([j.four,j.num,j.fichier,j.rel].join(" ")).includes(q)).sort((a,b)=>(b.date||"")<(a.date||"")?-1:(b.date||"")>(a.date||"")?1:0);
-  const cats=[...new Set(all.map(j=>j.cat).filter(Boolean))].sort((a,b)=>(DOC_CAT[a]||a).localeCompare(DOC_CAT[b]||b));
-  const tot=L.filter(j=>j.statut).reduce((s,j)=>s+(j.nat==="avoir"?-1:1)*(j.ttc||0),0);
-  const st=j=>!j.statut?`<span class="pill warnp" title="${esc(j.note||"")}">${formatChange(d,j)?"⚠️ format changé ?":"non lu"}</span>`:j.statut==="verif"?`<span class="pill warnp" title="${esc(j.note||"")}">à vérifier</span>`:j.statut==="nom"?`<span class="pill okp" title="PDF scanné : date et montant lus dans le nom du fichier">nom du fichier</span>`:`<span class="pill okp">✓ lu</span>`;
-  const pj=j=>{if(!j.statut||j.nat==="avoir"||j.cat==="recettes")return"";const op=pay[j.id]&&d.ops[pay[j.id]];return op?`<button class="alink" data-docop="${op.id||pay[j.id]}" title="${esc(op.lib)}">✓ ${frD(op.date)}</button>`:`<span class="muted">—</span>`};
-  const chips=[["tout","Tous"],["fac","Factures"],["av","Avoirs"],["payee","Payées"],["nonpayee","Paiement non trouvé"],["verif","À vérifier"],["nonlus","Non lus"]];
-  return `<div class="periode"><button class="nav" data-relan="-1" aria-label="Année précédente">‹</button><b style="font:800 20px var(--display);padding:0 6px">${y}</b><button class="nav" data-relan="1" aria-label="Année suivante">›</button><span class="sp"></span>
-    <input id="docText" type="search" placeholder="Rechercher un fournisseur, un n°…" value="${esc(S.docText||"")}" style="max-width:280px"></div>
-  <div class="opbar"><div class="chips">${chips.map(([v,l])=>`<button class="chip" data-docf="${v}" aria-pressed="${F===v}">${l}<span class="c">${cnt(v)}</span></button>`).join("")}</div></div>
-  <div class="chips" style="margin:6px 0 12px"><button class="chip" data-doccat="" aria-pressed="${!C}">Toutes catégories</button>${cats.map(c=>`<button class="chip" data-doccat="${c}" aria-pressed="${C===c}">${esc(DOC_CAT[c]||c)}</button>`).join("")}</div>
-  <div class="panel flush"><div class="band">Documents de la comptable ${y} — ${esc(storeNom())}${L.length?` · ${L.length} · ${e2(tot)} TTC`:""}</div>
-  ${L.length?`<div class="scroll"><table><thead><tr><th class="l">Date</th><th class="l">Fournisseur</th><th class="l">Catégorie</th><th class="l">N°</th><th>HT</th><th>TVA</th><th>TTC</th><th class="l">Échéance</th><th class="l">Payée le</th><th class="l">Lecture</th><th></th></tr></thead><tbody>
-  ${L.slice(0,400).map(j=>`<tr class="${j.statut?"":"dim"}"><td class="l nowrap">${j.date?frDate(j.date):"—"}</td><td class="l"><b>${esc(j.four||"?")}</b>${j.nat==="avoir"?' <span class="pill okp">avoir</span>':""}<div class="small muted" title="${esc(j.rel||"")}">${esc(j.fichier||"")}</div></td><td class="l small">${esc(DOC_CAT[j.cat]||j.cat||"")}</td><td class="l small">${esc(j.num||"")}</td>
-    <td>${j.ht!=null?e2(j.ht):""}</td><td>${j.tva!=null?e2(j.tva):""}</td><td><b>${j.ttc!=null?e2((j.nat==="avoir"?-1:1)*j.ttc):"—"}</b></td><td class="l nowrap">${j.ech?frDate(j.ech):""}</td><td class="l nowrap">${pj(j)}</td><td class="l">${st(j)}${j.statut&&j.note?`<div class="small muted">${esc(j.note)}</div>`:!j.statut&&j.note?`<div class="small muted">${esc(j.note)}</div>`:""}</td>
-    <td><button class="btn small" data-piece="${S.store}|${j.id}">📄 Voir</button></td></tr>`).join("")}</tbody></table></div>${L.length>400?`<p class="note" style="margin:8px">400 premiers documents affichés : utilisez la recherche ou les filtres.</p>`:""}`
-  :`<div class="empty-state small">${all.length?"Aucun document pour ce filtre.":`Aucun document lu pour ${esc(storeNom())} en ${y}.<br><small>Ils arrivent tout seuls depuis le portable de la comptable (Réglages › Ce PC › dossier des justificatifs de l'année).</small>`}</div>`}</div>
-  <p class="note">Lecture commune des documents : <b>règles écrites fournisseur par fournisseur</b> (pas d'IA). Le montant est confirmé par le nom du fichier de la comptable, ou par HT + TVA = TTC. Un PDF scanné est lu par son nom (« FOURNISSEUR jj.mm.aa montant€ ECHE jj.mm »). <b>Non lu</b> = format inconnu ou qui a changé : envoyez-en un exemple à Claude.</p>`}
+// v24 : DOCUMENTS — filtres complets (type, paiement, fournisseur, catégorie, mois, montant, échéance, lecture), tri par colonne, regroupement
+const DOC_TY={fac:"Facture",avoir:"Avoir",rlc:"Relevé DIAPAR (RLC)",lcr:"Avis LCR",cyber:"Virement Cyber+"};
+const DOC_MO={cb:"Carte (CB)",prlv:"Prélèvement",lcr:"LCR",vir:"Virement",chq:"Chèque",autre:"Autre paiement",nt:"Paiement non trouvé",np:"Sans paiement"};
+const DOC_MT={a:["Moins de 50 €",0,50],b:["50 à 500 €",50,500],c:["500 à 2 000 €",500,2000],d:["2 000 à 10 000 €",2000,10000],e:["Plus de 10 000 €",10000,1e12]};
+const DOC_GR={"":"Aucun",four:"Fournisseur",mois:"Mois",cat:"Catégorie",type:"Type",mode:"Paiement"};
+const MOIS_L=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const docAdd=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+function docMode(o){if(!o)return"nt";const L=nk(o.lib||"");return/\bLCR\b/.test(L)?"lcr":/\bPRLV\b|\bPRELEVEMENT\b/.test(L)?"prlv":/\bCB\b|\bCARTE\b|\bFACTURE CARTE\b/.test(L)?"cb":/\bCHQ\b|\bCHEQUE\b/.test(L)?"chq":/\bVIR\b|\bVIREMENT\b|\bEVI\b/.test(L)?"vir":"autre"}
+function docItems(d,pay){const out=[];
+  for(const [id,j] of Object.entries(d.justifs||{})){let x=null;
+    if(j.t==="fac"){const av=j.nat==="avoir";x={id,ty:av?"avoir":"fac",four:j.four||"?",fid:j.fid||nk(j.four||"?"),cat:j.cat||"",num:j.num||"",date:j.date||"",lu:j.lu,ech:j.ech||"",ht:j.ht,tva:j.tva,ttc:j.ttc!=null?(av?-1:1)*j.ttc:null,statut:j.statut,note:j.note||"",fichier:j.fichier||"",rel:j.rel||"",fc:formatChange(d,j),payable:!!j.statut&&!av&&j.cat!=="recettes"}}
+    else if(j.t==="diapar")x={id,ty:"rlc",four:"DIAPAR",fid:"diapar",cat:"marchandises",num:j.rlc||"",date:j.date||"",ech:j.ech||"",ttc:Math.abs(j.montant||0),statut:"ok",fichier:j.fichier||"",rel:j.rel||"",payable:true,info:(j.pieces||[]).length?(j.pieces.length+" pièce(s)"):""};
+    else if(j.t==="lcr")x={id,ty:"lcr",four:[...new Set((j.effets||[]).map(e=>e.tireur).filter(Boolean))].join(", ")||"DIAPAR",fid:"lcr",cat:"marchandises",num:(j.rlcs||[]).join(" "),date:j.date||"",ech:"",ttc:Math.abs(j.montant||0),statut:"ok",fichier:j.fichier||"",rel:j.rel||"",payable:true,info:(j.effets||[]).length?(j.effets.length+" effet(s)"):""};
+    else if(j.t==="cyber")x={id,ty:"cyber",four:j.benef||"Virement",fid:"cy:"+nk(j.benef||""),cat:"",num:j.motif||"",date:j.date||"",ech:"",ttc:Math.abs(j.montant||0),statut:"ok",fichier:j.fichier||"",rel:j.rel||"",payable:true};
+    if(!x)continue;const op=pay[id]&&d.ops[pay[id]];x.op=op?(op.id||pay[id]):null;x.opo=op||null;x.mode=!x.payable?"np":docMode(op);
+    x.etat=!x.statut?(x.fc?"fc":"nonlu"):x.statut==="verif"?"verif":x.statut==="nom"?"nom":"ok";out.push(x)}
+  return out}
+function vDoc(){const d=D(),y=String(S.year),pay=payeesPar(d),q=nk(S.docText||""),T=todayISO();
+  const F=S.docFl=S.docFl||{};
+  // ancien filtre (lien du tableau de bord « doc:nonlus », etc.)
+  if(S.docF&&S.docF!=="tout"){const o=S.docF;S.docF="tout";if(o==="fac"||o==="av")F.type=o==="av"?"avoir":"fac";else if(o==="payee")F.mode="paye";else if(o==="nonpayee")F.mode="nt";else if(o==="verif")F.etat="verif";else if(o==="nonlus")F.etat="nonlu"}
+  if(S.docCat){F.cat=S.docCat;S.docCat=""}
+  const all=docItems(d,pay).filter(x=>(x.date||x.lu||"").slice(0,4)===y||(!x.date&&!x.statut));
+  const ttcA=x=>Math.abs(x.ttc||0);
+  const DIM={
+    type:(x,v)=>x.ty===v,
+    mode:(x,v)=>v==="paye"?!!x.op:x.mode===v,
+    etat:(x,v)=>v==="nonlu"?(x.etat==="nonlu"||x.etat==="fc"):x.etat===v,
+    four:(x,v)=>x.fid===v,
+    cat:(x,v)=>x.cat===v,
+    mois:(x,v)=>(x.date||"").slice(5,7)===v,
+    mt:(x,v)=>{const r=DOC_MT[v];return r&&x.ttc!=null&&ttcA(x)>=r[1]&&ttcA(x)<r[2]},
+    ech:(x,v)=>v==="echue"?x.payable&&!x.op&&x.ech&&x.ech<T:v==="7j"?x.ech&&x.ech>=T&&x.ech<=docAdd(T,7):v==="mois"?x.ech&&x.ech.slice(0,7)===T.slice(0,7):v==="sans"?!x.ech:true,
+    q:(x,v)=>nk([x.four,x.num,x.fichier,x.rel,x.note,x.ttc!=null?String(ttcA(x).toFixed(2)).replace(".",","):""].join(" ")).includes(v)};
+  const act=Object.assign({},F);if(q)act.q=q;
+  const pass=(x,skip)=>Object.entries(act).every(([k,v])=>k===skip||v===""||v==null||!DIM[k]||DIM[k](x,v));
+  const cnt=(k,v)=>all.filter(x=>pass(x,k)&&DIM[k](x,v)).length;
+  let L=all.filter(x=>pass(x));
+  const so=S.docSort||{k:"date",dir:-1},cmp={date:x=>x.date||"",four:x=>nk(x.four),ttc:x=>x.ttc==null?-1e15:ttcA(x),ech:x=>x.ech||"",paye:x=>x.opo?x.opo.date:"",type:x=>x.ty};
+  const gk=cmp[so.k]||cmp.date;L.sort((a,b)=>{const u=gk(a),v=gk(b);return(u<v?-1:u>v?1:0)*so.dir||((b.date||"")<(a.date||"")?-1:1)});
+  const G=S.docGrp||"";
+  const grpOf=x=>G==="four"?x.four:G==="mois"?(x.date?MOIS_L[+x.date.slice(5,7)-1]+" "+x.date.slice(0,4):"Sans date"):G==="cat"?(DOC_CAT[x.cat]||x.cat||"Sans catégorie"):G==="type"?DOC_TY[x.ty]:G==="mode"?DOC_MO[x.mode]:"";
+  if(G){const ord={};L.forEach((x,i)=>{const g=grpOf(x);if(!(g in ord))ord[g]=G==="mois"?(x.date||"0").slice(0,7):G==="four"?nk(g):i});
+    const keys=Object.keys(ord).sort((a,b)=>G==="mois"?(ord[a]<ord[b]?1:-1):G==="four"?(ord[a]<ord[b]?-1:1):ord[a]-ord[b]);const pos={};keys.forEach((k,i)=>pos[k]=i);
+    L=L.map((x,i)=>[x,i]).sort((a,b)=>pos[grpOf(a[0])]-pos[grpOf(b[0])]||a[1]-b[1]).map(a=>a[0])}
+  const isFA=x=>x.ty==="fac"||x.ty==="avoir",sumT=A=>{const B=A.some(isFA)?A.filter(isFA):A;return B.reduce((s,x)=>s+(x.ttc||0),0)},sumK=(A,k)=>A.reduce((s,x)=>s+(x[k]||0),0);
+  const fours={};all.forEach(x=>{if(pass(x,"four")){const f=fours[x.fid]=fours[x.fid]||{n:x.four,c:0,t:0};f.c++;f.t+=ttcA(x)}});
+  const cats=[...new Set(all.map(x=>x.cat).filter(Boolean))].sort((a,b)=>(DOC_CAT[a]||a).localeCompare(DOC_CAT[b]||b));
+  const chip=(k,v,l,title)=>{const n=v===""?all.filter(x=>pass(x,k)).length:cnt(k,v);const on=(F[k]||"")===v;return(n||on||v==="")?`<button class="chip" data-docset="${k}" data-v="${v}" aria-pressed="${on}"${title?` title="${esc(title)}"`:""}>${l}<span class="c">${n}</span></button>`:""};
+  const row=(t,html)=>`<div class="dfrow"><span class="dflab">${t}</span><div class="chips">${html}</div></div>`;
+  const sel=(k,lab,opts)=>`<label class="dfsel"><span>${lab}</span><select data-docsel="${k}">${opts.map(([v,l])=>`<option value="${esc(v)}"${(F[k]||"")===v?" selected":""}>${esc(l)}</option>`).join("")}</select></label>`;
+  const nAct=Object.values(F).filter(v=>v).length+(q?1:0);
+  const st=x=>x.etat==="fc"?`<span class="pill warnp" title="${esc(x.note)}">⚠️ format changé ?</span>`:x.etat==="nonlu"?`<span class="pill warnp" title="${esc(x.note)}">non lu</span>`:x.etat==="verif"?`<span class="pill warnp" title="${esc(x.note)}">à vérifier</span>`:x.etat==="nom"?`<span class="pill okp" title="PDF scanné : date et montant lus dans le nom du fichier">nom du fichier</span>`:`<span class="pill okp">✓ lu</span>`;
+  const pj=x=>x.mode==="np"?"":x.opo?`<button class="alink" data-docop="${x.op}" title="${esc(x.opo.lib)}">✓ ${frD(x.opo.date)}</button><div class="small muted">${DOC_MO[x.mode]}</div>`:(x.payable&&x.ech&&x.ech<T&&x.ty==="fac"?`<span class="neg small">non trouvé</span>`:`<span class="muted">—</span>`);
+  const th=(k,l,cls)=>{const on=so.k===k;return `<th class="${cls||""} dsort" data-docsort="${k}" title="Trier">${l}${on?(so.dir<0?" ▼":" ▲"):""}</th>`};
+  const lig=x=>`<tr class="${x.statut?"":"dim"}"><td class="l nowrap">${x.date?frDate(x.date):"—"}</td><td class="l"><b>${esc(x.four)}</b>${x.ty!=="fac"?` <span class="pill ${x.ty==="avoir"?"okp":"dty"}">${esc(DOC_TY[x.ty])}</span>`:""}<div class="small muted" title="${esc(x.rel)}">${esc(x.fichier)}</div></td><td class="l small">${esc(DOC_CAT[x.cat]||x.cat||"")}</td><td class="l small">${esc(x.num)}${x.info?`<div class="muted">${esc(x.info)}</div>`:""}</td>
+    <td>${x.ht!=null?e2(x.ht):""}</td><td>${x.tva!=null?e2(x.tva):""}</td><td><b>${x.ttc!=null?e2(x.ttc):"—"}</b></td><td class="l nowrap">${x.ech?frDate(x.ech):""}</td><td class="l nowrap">${pj(x)}</td><td class="l">${st(x)}${x.note?`<div class="small muted">${esc(x.note)}</div>`:""}</td>
+    <td><button class="btn small" data-piece="${S.store}|${x.id}">📄 Voir</button></td></tr>`;
+  let body="",last=null,shown=L.slice(0,500);
+  if(G){const tots={},gL={};L.forEach(x=>{const g=grpOf(x);(gL[g]=gL[g]||[]).push(x)});for(const g in gL)tots[g]={n:gL[g].length,t:sumT(gL[g])};
+    shown.forEach(x=>{const g=grpOf(x);if(g!==last){last=g;body+=`<tr class="dgrp"><td class="l" colspan="6"><b>${esc(g)}</b> <span class="muted">· ${tots[g].n} doc.</span></td><td><b>${e2(tots[g].t)}</b></td><td colspan="4"></td></tr>`}body+=lig(x)})}
+  else body=shown.map(lig).join("");
+  const fOpts=Object.entries(fours).sort((a,b)=>b[1].t-a[1].t);
+  return `<style>.dfrow{display:flex;gap:8px;align-items:flex-start;margin:4px 0}.dflab{min-width:84px;font-weight:700;font-size:13px;padding-top:7px;color:var(--muted,#666)}.dfsels{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 12px}.dfsel{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700}.dfsel select{min-width:150px;max-width:260px}th.dsort{cursor:pointer;user-select:none}th.dsort:hover{text-decoration:underline}tr.dgrp td{background:var(--surface2,#eef3ee);border-top:2px solid var(--line,#ccc)}.pill.dty{background:#e7eefb;color:#2753a6}@media(max-width:640px){.dfrow{flex-direction:column;gap:2px}.dflab{padding-top:0}}</style>
+  <div class="periode"><button class="nav" data-relan="-1" aria-label="Année précédente">‹</button><b style="font:800 20px var(--display);padding:0 6px">${y}</b><button class="nav" data-relan="1" aria-label="Année suivante">›</button><span class="sp"></span>
+    <input id="docText" type="search" placeholder="Fournisseur, n°, montant, fichier…" value="${esc(S.docText||"")}" style="width:280px;max-width:100%">${nAct?`<button class="btn small" data-docreset="1" style="margin-left:8px">↺ Effacer les filtres (${nAct})</button>`:""}</div>
+  ${row("Type",chip("type","","Tous")+Object.keys(DOC_TY).map(k=>chip("type",k,DOC_TY[k])).join(""))}
+  ${row("Paiement",chip("mode","","Tous")+chip("mode","paye","Payés (tous)")+["cb","prlv","lcr","vir","chq","autre","nt"].map(k=>chip("mode",k,DOC_MO[k],k==="nt"?"Facture sans opération bancaire retrouvée":"")).join(""))}
+  ${row("Lecture",chip("etat","","Tous")+chip("etat","ok","✓ Lus")+chip("etat","nom","Scans (nom du fichier)")+chip("etat","verif","À vérifier")+chip("etat","nonlu","Non lus")+chip("etat","fc","⚠️ Format changé ?"))}
+  <div class="dfsels">
+    ${sel("four","Fournisseur",[["","Tous ("+fOpts.length+")"],...fOpts.map(([k,f])=>[k,f.n+" · "+f.c+" doc. · "+e0(f.t)])])}
+    ${sel("cat","Catégorie",[["","Toutes"],...cats.map(c=>[c,(DOC_CAT[c]||c)+" ("+cnt("cat",c)+")"])])}
+    ${sel("mois","Mois",[["","Toute l'année"],...MOIS_L.map((m,i)=>[String(i+1).padStart(2,"0"),m+" ("+cnt("mois",String(i+1).padStart(2,"0"))+")"])])}
+    ${sel("mt","Montant",[["","Tous"],...Object.entries(DOC_MT).map(([k,r])=>[k,r[0]+" ("+cnt("mt",k)+")"])])}
+    ${sel("ech","Échéance",[["","Toutes"],["echue","Échue et non payée ("+cnt("ech","echue")+")"],["7j","Dans les 7 jours ("+cnt("ech","7j")+")"],["mois","Ce mois-ci ("+cnt("ech","mois")+")"],["sans","Sans échéance ("+cnt("ech","sans")+")"]])}
+    <label class="dfsel"><span>Regrouper par</span><select data-docgrp="1">${Object.entries(DOC_GR).map(([k,l])=>`<option value="${k}"${G===k?" selected":""}>${l}</option>`).join("")}</select></label>
+  </div>
+  <div class="panel flush"><div class="band">Documents de la comptable ${y} — ${esc(storeNom())}${L.length?` · ${L.length} doc. · ${e2(sumT(L))} TTC${L.some(isFA)&&L.some(x=>!isFA(x))?" (factures − avoirs)":""}${L.some(x=>x.ht!=null)?` · HT ${e2(sumK(L,"ht"))} · TVA ${e2(sumK(L,"tva"))}`:""}`:""}</div>
+  ${L.length?`<div class="scroll"><table><thead><tr>${th("date","Date","l")}${th("four","Fournisseur","l")}<th class="l">Catégorie</th><th class="l">N°</th><th>HT</th><th>TVA</th>${th("ttc","TTC")}${th("ech","Échéance","l")}${th("paye","Payée le","l")}<th class="l">Lecture</th><th></th></tr></thead><tbody>
+  ${body}</tbody></table></div>${L.length>500?`<p class="note" style="margin:8px">500 premiers documents affichés : affinez avec les filtres.</p>`:""}`
+  :`<div class="empty-state small">${all.length?"Aucun document pour ces filtres.":`Aucun document lu pour ${esc(storeNom())} en ${y}.<br><small>Ils arrivent tout seuls depuis le portable de la comptable (Réglages › Ce PC › dossier des justificatifs de l'année).</small>`}</div>`}</div>
+  <p class="note">Lecture commune des documents : <b>règles écrites fournisseur par fournisseur</b> (pas d'IA). Le montant est confirmé par le nom du fichier de la comptable, ou par HT + TVA = TTC. Un PDF scanné est lu par son nom (« FOURNISSEUR jj.mm.aa montant€ ECHE jj.mm »). <b>Paiement</b> = opération bancaire retrouvée (carte, prélèvement, LCR, virement…). Les totaux comptent les factures moins les avoirs (les relevés DIAPAR, avis LCR et virements ne s'ajoutent pas, pour ne pas compter deux fois). Cliquez sur un titre de colonne pour trier.</p>`}
 async function ouvrirPiece(mag,id){const j=STORE[mag].justifs[id];if(!j)return;
   const ov=document.createElement("div");ov.className="jover";ov.id="jover";
   ov.innerHTML=`<div class="jbox rview" role="dialog" aria-label="Document"><div class="jtop"><div class="jop"><b>${esc(j.four||"Document")} · ${j.ttc!=null?e2((j.nat==="avoir"?-1:1)*j.ttc):"montant non lu"}</b><div class="small muted">${j.num?"n° "+esc(j.num)+" · ":""}${j.date?frDate(j.date):""}${j.ech?" · échéance "+frDate(j.ech):""} · ${esc(j.fichier||"")}</div></div>
@@ -1848,6 +1908,7 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
 /* ================= événements ================= */
 function readForm(pre,keys){const o={};keys.forEach(k=>{const el=$("#"+pre+k);if(el)o[k]=el.value.trim()});return o}
 document.addEventListener("click",async e=>{
+  const dso=e.target.closest("[data-docsort]");if(dso){const k=dso.dataset.docsort,o=S.docSort||{k:"date",dir:-1};S.docSort={k,dir:o.k===k?-o.dir:(k==="four"?1:-1)};render();return}
   const t=e.target.closest("button,[data-act]");if(!t)return;const ds=t.dataset,d=D();
   if(t.closest("nav.tabs")&&ds.tab){S.tab=ds.tab;S.ficheEmp=null;S.editEmp=null;try{localStorage.setItem(LSP+"tab",S.tab)}catch(_){};render();return}
   if(t.id==="houseBtn"){toggleStoreMenu();return}
@@ -1883,6 +1944,8 @@ document.addEventListener("click",async e=>{
   if(ds.relvoir){const [m,r]=ds.relvoir.split("|");ouvrirReleve(m,r);return}
   if(ds.relan){S.year+=+ds.relan;render();return}
   if(ds.docf){S.docF=ds.docf;render();return}
+  if(ds.docset){S.docFl=S.docFl||{};S.docFl[ds.docset]=S.docFl[ds.docset]===ds.v?"":ds.v;render();return}
+  if(ds.docreset){S.docFl={};S.docText="";render();return}
   if(ds.doccat){S.docCat=ds.doccat;render();return}
   if(ds.piece){const [m,id]=ds.piece.split("|");ouvrirPiece(m,id);return}
   if(ds.docop){const o=d.ops[ds.docop];if(o){S.tab="banque";S.year=+o.date.slice(0,4);S.month=+o.date.slice(5,7)-1;S.opFilt="tout";render();setTimeout(()=>ouvrirJustifs(ds.docop),60)}return}
@@ -1921,6 +1984,8 @@ document.addEventListener("click",async e=>{
   }
 });
 document.addEventListener("change",e=>{const t=e.target,ds=t.dataset;
+  if(ds.docsel){S.docFl=S.docFl||{};S.docFl[ds.docsel]=t.value;render();return}
+  if(ds.docgrp){S.docGrp=t.value;render();return}
   if(t.id==="perMois"){S.month=+t.value;render();return}
   if(t.id==="perAn"){const y=+t.value;if(y>1999&&y<2101){S.year=y;render()}return}
   if(t.id==="importFile"){const f=t.files[0];if(f){const r=new FileReader();r.onload=()=>importText(r.result);r.readAsText(f)}t.value="";return}
