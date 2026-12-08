@@ -1,1 +1,1 @@
-{"version": 25, "note": "DOCUMENTS : bouton Facture modèle sur un document non lu (cliquer sur le TTC, la date, et si on veut HT, TVA, n°, échéance) : les documents de ce fournisseur se lisent ensuite tout seuls, dans les deux magasins"}
+{"version": 26, "note": "Table commune ges_docs : le portable de la comptable partage les documents lus (avec leur PDF) et les factures modèles avec les autres logiciels GES (jamais la paie ni la banque)"}

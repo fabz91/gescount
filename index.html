@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="25">
+<meta name="gc-version" content="26">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=25,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=26,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1254,7 +1254,7 @@ function nettoyerFauxReleves(){if(!AUTH.key)return 0;let n=0;
   for(const m of MAGS){const d=STORE[m.id],ids=Object.entries(d.releves).filter(([,r])=>r.soldeDebut==null&&r.soldeFin==null&&/\.pdf$/i.test(r.fichier||"")).map(([id])=>id);if(!ids.length)continue;
     const set=new Set(ids);n+=ids.length;change(x=>{for(const id of ids)delete x.releves[id];for(const [k,o] of Object.entries(x.ops))if(set.has(o.releve))delete x.ops[k]},m.id)}
   return n}
-async function autoDossiers(){nettoyerFauxReleves();await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs();await envoiReleves()}
+async function autoDossiers(){nettoyerFauxReleves();await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs();await envoiReleves();await gdSync()}
 setInterval(autoDossiers,15*60000);
 function dosHtml(k){const P=dosReg(k)||{},D0=DOS[k],J=dosJournal().filter(j=>j.type===k).slice(0,6);
   return `<div class="rinfo">GESCOUNT lit ce dossier au démarrage puis toutes les 15 minutes, même verrouillé ou en petite icône, et range chaque nouveau ${k==="releves"?"relevé":"bulletin"} dans le magasin choisi${k==="bulletins"?" (salarié reconnu par son nom, ou créé)":""}. Les fichiers ne sont jamais modifiés.
@@ -1646,6 +1646,49 @@ async function envoiJustifs(){if(!PC||!window.api.dossierLire||!AUTH.key||!AUTH.
     JST.ko=false;JST.msg=n?n+" justificatif(s) mis en ligne":JST.msg}
   catch(e){console.error(e);JST.ko=true;JST.msg="⚠️ "+(e.message||e)}
   finally{JST.busy=false;if(n)schedule()}}
+/* ================= v26 : TABLE COMMUNE « ges_docs » (lecteur commun pour les 4 logiciels GES) =================
+   Le portable de la comptable (PC qui lit le dossier des justificatifs) publie chaque document lu (données + PDF NON chiffré)
+   dans la table Supabase « ges_docs » et le seau « ges-docs » (<magasin>/<id>.pdf), lisibles avec le compte G20 par GESMAR, GESTAT, GESTIME.
+   Jamais : bulletins de paie, relevés bancaires, virements de salaires (Cyber+ vers un salarié ou rangés dans un dossier de paie).
+   Les factures modèles y sont aussi (id « modele:<fid> », mag « commun », kind « modele ») : une règle faite dans un logiciel sert à tous. */
+const GD={busy:false,msg:"",ko:false},GD_T="ges_docs",GD_B="ges-docs";
+async function gdReq(path,opt,again){const c=cfg();if(!c||!AUTH.token)throw new Error("Hors ligne");
+  const r=await fetch(c.url+"/rest/v1/"+path,Object.assign({},opt,{headers:Object.assign({apikey:c.key,Authorization:"Bearer "+AUTH.token,"Content-Type":"application/json"},opt&&opt.headers)}));
+  if(r.status===401&&!again&&await refreshSession())return gdReq(path,opt,true);
+  if(!r.ok){let t="";try{t=await r.text()}catch(_){}throw new Error(r.status===404||/does not exist|schema cache/.test(t)?"Table commune absente : lancez le script SQL « ges_docs » dans Supabase":r.status===401||r.status===403||/row-level/.test(t)?"Accès refusé à la table commune (script SQL à vérifier)":"Erreur "+r.status+" "+t.slice(0,120))}
+  const tx=await r.text();return tx?JSON.parse(tx):null}
+function gdPrive(d,j){if(/FICHE ?DE ?PAIE|BULLETIN|SALAIRE/i.test(j.rel||""))return true;
+  if(j.t==="cyber"){const B=nk((j.benef||"")+" "+(j.motif||""));if(/SALAIRE|PAIE|ACOMPTE/.test(B))return true;
+    return Object.values(d.employes||{}).some(e=>e.nom&&nk(e.nom).length>=3&&B.includes(nk(e.nom)))}
+  return false}
+function gdData(j){const o={};for(const [k,v] of Object.entries(j))if(!["sto","gd","gdp","dos"].includes(k))o[k]=v;return o}
+const gdSig=j=>hashStr(JSON.stringify(gdData(j)));
+async function gdPdf(path,u8,again){const c=cfg();const r=await fetch(c.url+"/storage/v1/object/"+GD_B+"/"+path,{method:"POST",headers:{apikey:c.key,Authorization:"Bearer "+AUTH.token,"Content-Type":"application/pdf","x-upsert":"true"},body:u8});
+  if(r.status===401&&!again&&await refreshSession())return gdPdf(path,u8,true);
+  if(!r.ok){let t="";try{t=await r.text()}catch(_){}throw new Error(/bucket/i.test(t)&&/not.?found/i.test(t)?"Espace « ges-docs » absent : lancez le script SQL « ges_docs » dans Supabase":"PDF commun : erreur "+r.status+" "+t.slice(0,100))}}
+async function gdSync(){if(!PC||!window.api.dossierLire||!AUTH.token||GD.busy)return;GD.busy=true;let n=0;
+  try{// 1) factures modèles : on envoie les nôtres, on reprend celles faites dans les autres logiciels
+    const rem=await gdReq(GD_T+"?kind=eq.modele&select=id,data")||[],loc=modelesTous(),R={};
+    for(const r of rem)R[r.id.replace(/^modele:/,"")]=r.data;
+    const nouv=Object.entries(R).filter(([f])=>!loc[f]);if(nouv.length)for(const m of MAGS)change(z=>{z.modeles=z.modeles||{};for(const [f,v] of nouv)if(!z.modeles[f])z.modeles[f]=v},m.id);
+    const up=Object.entries(loc).filter(([f,v])=>JSON.stringify(R[f])!==JSON.stringify(v)).map(([f,v])=>({id:"modele:"+f,mag:"commun",kind:"modele",data:v,updated_at:new Date().toISOString()}));
+    if(up.length)await gdReq(GD_T+"?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(up)});
+    let sup=[];try{sup=JSON.parse(rawLoad("gescount-gd-modeles")||"[]")}catch(_){}
+    const del=sup.filter(f=>!loc[f]&&R[f]);for(const f of del)await gdReq(GD_T+"?id=eq."+encodeURIComponent("modele:"+f),{method:"DELETE"});
+    rawSave("gescount-gd-modeles",JSON.stringify(Object.keys(modelesTous())));
+    // 2) documents (400 au plus par passage)
+    for(const m of MAGS){const d=STORE[m.id],lot=[],marq={};
+      for(const [id,j] of Object.entries(d.justifs||{})){if(n>=400)break;if(gdPrive(d,j))continue;const sig=gdSig(j);if(j.gd===sig)continue;
+        let pdf=j.gdp||null;
+        if(!pdf){const P=dosReg(j.dos);if(!j.rel||!P||!P.dossier||P.magasin!==m.id)continue;let u8;try{u8=new Uint8Array(await window.api.dossierLire(j.dos,j.rel))}catch(e){continue}
+          pdf=m.id+"/"+id+".pdf";await gdPdf(pdf,u8)}
+        lot.push({id:m.id+":"+id,mag:m.id,kind:"doc",data:gdData(j),pdf,updated_at:new Date().toISOString()});marq[id]=[sig,pdf];n++;
+        if(lot.length>=50){await gdReq(GD_T+"?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(lot.splice(0))});const M=Object.assign({},marq);for(const k in marq)delete marq[k];change(z=>{for(const [k,[s,p]] of Object.entries(M))if(z.justifs[k]){z.justifs[k].gd=s;z.justifs[k].gdp=p}},m.id)}}
+      if(lot.length){await gdReq(GD_T+"?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(lot)});change(z=>{for(const [k,[s,p]] of Object.entries(marq))if(z.justifs[k]){z.justifs[k].gd=s;z.justifs[k].gdp=p}},m.id)}}
+    const tot=MAGS.reduce((s,m)=>s+Object.values(STORE[m.id].justifs||{}).filter(j=>j.gd).length,0);
+    GD.ko=false;GD.msg="🌐 Table commune : "+tot+" document(s) partagé(s) avec les autres logiciels"+(n?" (+"+n+")":"")}
+  catch(e){console.error(e);GD.ko=true;GD.msg="⚠️ "+(e.message||e)}
+  finally{GD.busy=false;if(S.modal)renderModal();if(n>=400)setTimeout(gdSync,5000)}}
 const JB={get:(m,i)=>justifBytes(m,i)}; // (remplaçable pour les tests)
 async function justifBytes(mag,id){const j=STORE[mag].justifs[id];if(!j)throw new Error("Pièce introuvable");
   const P=dosReg(j.dos);if(PC&&window.api.dossierLire&&j.rel&&P&&P.dossier&&P.magasin===mag){try{return new Uint8Array(await window.api.dossierLire(j.dos,j.rel))}catch(e){}}
@@ -1961,7 +2004,7 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
     <button class="rbtn" data-dosact="choisir" data-k="bulletins"><span class="ic">📄</span>Dossier des bulletins de paie</button>
     ${dosLigne("bulletins")}
     ${S.justifOk?`<button class="rbtn" data-dosact="choisir" data-k="justificatifs"><span class="ic">🧾</span>Dossier des justificatifs (l'année, ex. Documents › 2026)</button>
-    ${dosLigne("justificatifs")}${JST.msg?`<div class="small ${JST.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(JST.msg)}</div>`:""}`:`<div class="small muted" style="margin:4px 0 10px 4px">🧾 Dossier des justificatifs : installez le kit GES 1.0.7 sur ce PC pour l'activer.</div>`}`:""}
+    ${dosLigne("justificatifs")}${JST.msg?`<div class="small ${JST.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(JST.msg)}</div>`:""}${GD.msg?`<div class="small ${GD.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(GD.msg)}</div>`:""}`:`<div class="small muted" style="margin:4px 0 10px 4px">🧾 Dossier des justificatifs : installez le kit GES 1.0.7 sur ce PC pour l'activer.</div>`}`:""}
     <h4>Données</h4>
     <button class="rbtn" data-act="export"><span class="ic">💾</span>Exporter</button>
     <button class="rbtn" data-act="import"><span class="ic">📂</span>Importer</button><input type="file" id="importFile" accept="application/json,.json" hidden>
