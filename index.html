@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="29">
+<meta name="gc-version" content="30">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=29,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=30,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1176,7 +1176,7 @@ function saveBul(){const I=S.bulImport;if(!I)return;const R=I.rows.filter(r=>r.o
    Chaque fichier n'est lu qu'une fois ; ce qui est déjà dans GESCOUNT est ignoré. */
 const LECT_V=5;
 // v28 : protection contre le mauvais magasin : un relevé du compte de l'autre magasin, ou un bulletin de l'autre société, n'est jamais importé
-const MAG_ID={bredis:{compte:"21216561767",nom:/\bBREDIS\b/},clamart:{compte:"22210289798",nom:/CLAMART\s*DIST/}};
+const MAG_ID={bredis:{compte:"21216561767",client:"31927",nom:/\bBREDIS\b/,nomF:/BREDIS/},clamart:{compte:"22210289798",client:"33207",nom:/CLAMART\s*DIST/,nomF:/CLAMART/}};
 function magDuDoc(pages,k){const T=pages.flat().map(x=>x.s).join(" "),D=T.replace(/[\s.\-]/g,""),U=T.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
   const par=f=>Object.keys(MAG_ID).filter(m=>f(MAG_ID[m]));const c=par(x=>D.includes(x.compte));if(c.length===1)return c[0];
   if(k==="bulletins"){const n=par(x=>x.nom.test(U));if(n.length===1)return n[0]}return null} // à augmenter quand la lecture des PDF change : les fichiers non reconnus sont alors relus
@@ -1210,6 +1210,7 @@ function enregistrerBulletins(rows,magId,fichier){const d=STORE[magId],out={n:0,
   return out}
 async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;const D0=DOS[k];if(D0.busy){D0.again=true;return} // une lecture est en cours : on relira juste après
   const P=dosReg(k);if(!P||!P.dossier||!P.magasin)return;
+  if(k==="justificatifs"&&!/^20\d\d$/.test(P.dossier.split(/[\\/]/).filter(Boolean).pop()||"")){D0.msg="⚠️ Choisissez le dossier de l'année (… › Documents › 2026), pas tout le OneDrive : rien n'est lu";if(S.modal)renderModal();return} // v30
   D0.busy=true;D0.msg="Lecture du dossier…";if(S.modal)renderModal();
   try{const L=await window.api.dossierLister(k);
     if(L.err){D0.msg=L.err==="absent"?"⚠️ Dossier introuvable : "+L.root+" (cloud pas encore synchronisé ?)":"Dossier non choisi";return}
@@ -1655,6 +1656,23 @@ function dedupJustifs(magId){const d=STORE[magId];if(!d||!d.justifs)return 0;con
   const del=new Set();for(const g of Object.values(G)){if(g.length<2)continue;g.sort((a,b)=>a[1].length-b[1].length); // on garde le chemin le plus court (dossier actuel, plus précis)
     for(let i=0;i<g.length;i++)if(!del.has(g[i][0]))for(let j=i+1;j<g.length;j++)if(!del.has(g[j][0])&&g[i][1]!==g[j][1]&&memeFichier(g[i][1],g[j][1]))del.add(g[j][0])}
   if(del.size)change(z=>{for(const k of del)delete z.justifs[k]},magId);return del.size}
+// v30 : documents de l'autre magasin rangés ici par erreur (dossier du portable mis sur le mauvais magasin)
+function intrus(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magId);if(!d||!o)return null;const A=MAG_ID[o],M=MAG_ID[magId],od=STORE[o]||{};
+  const dig=x=>String(x||"").replace(/[\s.\-_]/g,""),U=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase();
+  const autre=x=>{const D=dig(x);return D.includes(A.compte)&&!D.includes(M.compte)||new RegExp("[^0-9]"+A.client+"[^0-9]").test(" "+x+" ")&&!new RegExp("[^0-9]"+M.client+"[^0-9]").test(" "+x+" ")};
+  const rel=Object.entries(d.releves||{}).filter(([,r])=>autre(r.fichier+" "+(r.rel||""))).map(([k])=>k),RS=new Set(rel);
+  const ops=Object.entries(d.ops||{}).filter(([,x])=>RS.has(x.releve)).map(([k])=>k);
+  const just=Object.entries(d.justifs||{}).filter(([k,j])=>{const t=(j.fichier||"")+" "+(j.rel||"");if(autre(t))return true;
+    return (j.t==="lcr"||j.t==="diapar")&&od.justifs&&od.justifs[k]&&!M.nomF.test(U(t))}).map(([k])=>k); // même LCR / relevé DIAPAR aussi dans l'autre magasin
+  const oK=new Set(Object.values(od.bulletins||{}).map(b=>nk(empNom((od.employes||{})[b.emp]||{}))+"|"+b.mois+"|"+b.net));
+  const bul=Object.entries(d.bulletins||{}).filter(([,b])=>{const sU=U(b.source);if(M.nomF.test(sU))return false;if(A.nomF.test(sU))return true;
+    return oK.has(nk(empNom((d.employes||{})[b.emp]||{}))+"|"+b.mois+"|"+b.net)}).map(([k])=>k),BS=new Set(bul);
+  const oN=new Set(Object.values(od.employes||{}).map(e=>nk(empNom(e))));
+  const emp=Object.entries(d.employes||{}).filter(([k,e])=>oN.has(nk(empNom(e)))&&Object.entries(d.bulletins||{}).some(([bk,b])=>b.emp===k&&BS.has(bk))&&!Object.entries(d.bulletins||{}).some(([bk,b])=>b.emp===k&&!BS.has(bk))).map(([,e])=>empNom(e));
+  return {autre:o,rel,ops,just,bul,emp,n:rel.length+just.length+bul.length}}
+function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=new Set(x.rel);
+  change(z=>{for(const k of x.rel)delete z.releves[k];for(const k of x.ops)delete z.ops[k];for(const k of x.just)delete z.justifs[k];for(const k of x.bul)delete z.bulletins[k]},magId);
+  toast(x.rel.length+" relevé(s), "+x.just.length+" justificatif(s) et "+x.bul.length+" bulletin(s) de "+storeNom(x.autre)+" retirés de "+storeNom(magId))}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
   for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
   if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((!v.statut&&v.rel===y.j.rel)||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
@@ -2047,6 +2065,7 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
     ${S.justifOk?`<button class="rbtn" data-dosact="choisir" data-k="justificatifs"><span class="ic">🧾</span>Dossier des justificatifs (l'année, ex. Documents › 2026)</button>
     ${dosLigne("justificatifs")}${JST.msg?`<div class="small ${JST.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(JST.msg)}</div>`:""}${GD.msg?`<div class="small ${GD.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(GD.msg)}</div>`:""}`:`<div class="small muted" style="margin:4px 0 10px 4px">🧾 Dossier des justificatifs : installez le kit GES 1.0.7 sur ce PC pour l'activer.</div>`}`:""}
     <h4>Données</h4>
+    ${(()=>{let x=null;try{x=intrus(S.store)}catch(e){}if(!x||!x.n)return"";return `<div class="rinfo neg" style="margin-top:0">⚠️ Documents de <b>${esc(storeNom(x.autre))}</b> rangés dans <b>${esc(storeNom())}</b> : ${x.rel.length} relevé(s) (${x.ops.length} opérations), ${x.just.length} justificatif(s), ${x.bul.length} bulletin(s).${x.emp.length?`<br>Salarié(s) à vérifier dans SALARIÉS (venus de ${esc(storeNom(x.autre))} ?) : ${esc(x.emp.join(", "))}.`:""}<br><button class="btn small" data-act="retIntrus" style="margin-top:6px">${S.retIntrus?"Confirmer : retirer de "+esc(storeNom()):"Retirer ces documents de "+esc(storeNom())}</button></div>`})()}
     <button class="rbtn" data-act="export"><span class="ic">💾</span>Exporter</button>
     <button class="rbtn" data-act="import"><span class="ic">📂</span>Importer</button><input type="file" id="importFile" accept="application/json,.json" hidden>
     <button class="rbtn" ${PC?'data-act="openFolder"':'data-panel="dossier"'}><span class="ic">📁</span>Dossier des données</button>
@@ -2118,6 +2137,7 @@ document.addEventListener("click",async e=>{
     case "closeModal":S.modal=false;S.modalPanel=null;render();break;
     case "lockNow":lock();break;
     case "logout":logout();break;
+    case "retIntrus":if(!S.retIntrus){S.retIntrus=true;renderModal();break}S.retIntrus=false;retirerIntrus(S.store);renderModal();break; // v30 : deux clics
     case "export":exportData();break;
     case "import":if(PC&&window.api.importData){const tx=await window.api.importData();if(tx)importText(tx)}else $("#importFile").click();break;
     case "openFolder":window.api.openFolder();break;
