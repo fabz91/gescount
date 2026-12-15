@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="30">
+<meta name="gc-version" content="31">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=30,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=31,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1668,11 +1668,17 @@ function intrus(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magI
   const bul=Object.entries(d.bulletins||{}).filter(([,b])=>{const sU=U(b.source);if(M.nomF.test(sU))return false;if(A.nomF.test(sU))return true;
     return oK.has(nk(empNom((d.employes||{})[b.emp]||{}))+"|"+b.mois+"|"+b.net)}).map(([k])=>k),BS=new Set(bul);
   const oN=new Set(Object.values(od.employes||{}).map(e=>nk(empNom(e))));
-  const emp=Object.entries(d.employes||{}).filter(([k,e])=>oN.has(nk(empNom(e)))&&Object.entries(d.bulletins||{}).some(([bk,b])=>b.emp===k&&BS.has(bk))&&!Object.entries(d.bulletins||{}).some(([bk,b])=>b.emp===k&&!BS.has(bk))).map(([,e])=>empNom(e));
-  return {autre:o,rel,ops,just,bul,emp,n:rel.length+just.length+bul.length}}
+  const oB=new Set(Object.values(od.bulletins||{}).map(b=>nk(empNom((od.employes||{})[b.emp]||{}))));
+  const empE=Object.entries(d.employes||{}).filter(([k,e])=>{if(!oN.has(nk(empNom(e))))return false;const mes=Object.entries(d.bulletins||{}).filter(([,b])=>b.emp===k);
+    if(mes.length)return mes.every(([bk])=>BS.has(bk)); // seulement des bulletins de l'autre magasin
+    return oB.has(nk(empNom(e)))&&!Object.values(d.conges||{}).some(c=>c.emp===k)});  // aucun bulletin ici (déjà retirés), payé dans l'autre magasin, aucun congé ici
+  const emp=empE.map(([,e])=>empNom(e)),empIds=empE.map(([k])=>k); // v31 : salariés venus seulement avec les bulletins de l'autre magasin (et présents dans l'autre magasin)
+  return {autre:o,rel,ops,just,bul,emp,empIds,n:rel.length+just.length+bul.length+empIds.length}}
 function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=new Set(x.rel);
-  change(z=>{for(const k of x.rel)delete z.releves[k];for(const k of x.ops)delete z.ops[k];for(const k of x.just)delete z.justifs[k];for(const k of x.bul)delete z.bulletins[k]},magId);
-  toast(x.rel.length+" relevé(s), "+x.just.length+" justificatif(s) et "+x.bul.length+" bulletin(s) de "+storeNom(x.autre)+" retirés de "+storeNom(magId))}
+  const E=new Set(x.empIds);
+  change(z=>{for(const k of x.rel)delete z.releves[k];for(const k of x.ops)delete z.ops[k];for(const k of x.just)delete z.justifs[k];for(const k of x.bul)delete z.bulletins[k];
+    for(const id of E){delete z.employes[id];for(const[k,b]of Object.entries(z.bulletins||{}))if(b.emp===id)delete z.bulletins[k];for(const[k,c]of Object.entries(z.conges||{}))if(c.emp===id)delete z.conges[k]}},magId); // v31 : salariés retirés comme « Supprimer » dans SALARIÉS
+  toast(x.rel.length+" relevé(s), "+x.just.length+" justificatif(s), "+x.bul.length+" bulletin(s) et "+E.size+" salarié(s) de "+storeNom(x.autre)+" retirés de "+storeNom(magId))}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
   for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
   if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((!v.statut&&v.rel===y.j.rel)||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
@@ -2065,7 +2071,7 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
     ${S.justifOk?`<button class="rbtn" data-dosact="choisir" data-k="justificatifs"><span class="ic">🧾</span>Dossier des justificatifs (l'année, ex. Documents › 2026)</button>
     ${dosLigne("justificatifs")}${JST.msg?`<div class="small ${JST.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(JST.msg)}</div>`:""}${GD.msg?`<div class="small ${GD.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(GD.msg)}</div>`:""}`:`<div class="small muted" style="margin:4px 0 10px 4px">🧾 Dossier des justificatifs : installez le kit GES 1.0.7 sur ce PC pour l'activer.</div>`}`:""}
     <h4>Données</h4>
-    ${(()=>{let x=null;try{x=intrus(S.store)}catch(e){}if(!x||!x.n)return"";return `<div class="rinfo neg" style="margin-top:0">⚠️ Documents de <b>${esc(storeNom(x.autre))}</b> rangés dans <b>${esc(storeNom())}</b> : ${x.rel.length} relevé(s) (${x.ops.length} opérations), ${x.just.length} justificatif(s), ${x.bul.length} bulletin(s).${x.emp.length?`<br>Salarié(s) à vérifier dans SALARIÉS (venus de ${esc(storeNom(x.autre))} ?) : ${esc(x.emp.join(", "))}.`:""}<br><button class="btn small" data-act="retIntrus" style="margin-top:6px">${S.retIntrus?"Confirmer : retirer de "+esc(storeNom()):"Retirer ces documents de "+esc(storeNom())}</button></div>`})()}
+    ${(()=>{let x=null;try{x=intrus(S.store)}catch(e){}if(!x||!x.n)return"";return `<div class="rinfo neg" style="margin-top:0">⚠️ Documents de <b>${esc(storeNom(x.autre))}</b> rangés dans <b>${esc(storeNom())}</b> : ${x.rel.length} relevé(s) (${x.ops.length} opérations), ${x.just.length} justificatif(s), ${x.bul.length} bulletin(s).${x.emp.length?`<br>Salarié(s) de ${esc(storeNom(x.autre))} retirés aussi : ${esc(x.emp.join(", "))}.`:""}<br><button class="btn small" data-act="retIntrus" style="margin-top:6px">${S.retIntrus?"Confirmer : retirer de "+esc(storeNom()):"Retirer ces documents de "+esc(storeNom())}</button></div>`})()}
     <button class="rbtn" data-act="export"><span class="ic">💾</span>Exporter</button>
     <button class="rbtn" data-act="import"><span class="ic">📂</span>Importer</button><input type="file" id="importFile" accept="application/json,.json" hidden>
     <button class="rbtn" ${PC?'data-act="openFolder"':'data-panel="dossier"'}><span class="ic">📁</span>Dossier des données</button>
