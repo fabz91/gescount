@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="37">
+<meta name="gc-version" content="38">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -548,7 +548,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=37,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=38,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -813,7 +813,12 @@ function autoPole(lib,mt){const U=" "+nk(lib)+" ",cr=mt!=null&&mt>0;
   if(/ ENGIE | EDF | GAZEL | TOTALENERGIES /.test(U))return"energ";
   if(/ URSSAF | AG2R | KLESIA | MALAKOFF | HUMANIS | RETRAITE /.test(U))return"soc";
   if(/ DGFIP | IMPOT | TRESOR PUBLIC /.test(U))return"impot";
-  if(!cr&&/ EPARGNE SAL | SWILE | ACOMPTE | SALAIRES? /.test(U))return"sal"; // v36 : épargne salariale, avantages, acomptes
+  if(!cr&&/ EPARGNE SAL | SWILE | ACOMPTE | SALAIRES? /.test(U))return"sal";
+  if(!cr&&/ SUPABASE | MICROSOFT | ORANGE | SFR | BOUYGUES | FREE | OVH | GITHUB | ANTHROPIC /.test(U))return"tel"; // v38
+  if(!cr&&/ FRANCILIANE | SEDIF | VEOLIA | EAU DE PARIS /.test(U))return"energ";
+  if(!cr&&/ LOCAM | VEESION | CAISSE TERMINA | ELIS | ZE CLEF | BRINKS | NILFISK /.test(U))return"entret";
+  if(!cr&&/ CARTEGRISE | CARTE GRISE | GARAGE | CARROSSERIE | PEUGEOT | CITROEN | FORD /.test(U))return"transp";
+  if(!cr&&/ DIFFERENCE VRST | FRAIS PAIEMENT ETRANGER /.test(U))return"banque"; // v36 : épargne salariale, avantages, acomptes
   if(!cr&&/ TOTAL | SHELL | ESSO | CERTAS | AVIA | DYNEFF | CARBURANT | BIPANDGO | BIP GO | AMENDE | ANTAI | NORAUTO | CARGLASS | CAR WASH | LAVAGE | PARKING /.test(U))return"transp"; // v36 : carburant, péage, amendes, entretien des véhicules
   if(/ COMMISSION | FRAIS | COTIS | ABONNEMENT CYBER /.test(U)&&/ BANQUE POPULAIRE | BP | CYBER /.test(U))return"banque";
   const T=U.trim();for(const f of LECTEUR.F){if(f[0]==="bp"||f[0]==="groupe20"||f[0]==="partenaires")continue;try{if(f[3].test(T)){const p=CAT_POLE[f[2]];if(p==="recet"&&!cr)continue;if(p)return p}}catch(e){}}
@@ -1228,7 +1233,7 @@ function saveBul(){const I=S.bulImport;if(!I)return;const R=I.rows.filter(r=>r.o
    Le PC pilote (portable de la comptable : démarrage avec Windows + connexion automatique) lit ces dossiers au démarrage puis
    toutes les 15 min, même verrouillé ou en petite icône, et la synchronisation partage tout avec les autres postes.
    Chaque fichier n'est lu qu'une fois ; ce qui est déjà dans GESCOUNT est ignoré. */
-const LECT_V=7;
+const LECT_V=8;
 // v28 : protection contre le mauvais magasin : un relevé du compte de l'autre magasin, ou un bulletin de l'autre société, n'est jamais importé
 const MAG_ID={bredis:{compte:"21216561767",client:"31927",nom:/\bBREDIS\b/,nomF:/BREDIS/},clamart:{compte:"22210289798",client:"33207",nom:/CLAMART\s*DIST/,nomF:/CLAMART/}};
 function magDuDoc(pages,k){const T=pages.flat().map(x=>x.s).join(" "),D=T.replace(/[\s.\-]/g,""),U=T.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
@@ -1277,7 +1282,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     if(k==="bulletins")for(const key of Object.keys(vus))if(bulVer(key.split("|")[0].split("/").pop())>1&&!/\(version\)|reprise/.test(vus[key]))vus[key]="reprise"; // v13 : bulletins « V2 » lus avant la correction
     let bulRep=false;
     if(k==="releves"){const nj=classerParJustifs(P.magasin);if(nj)toast(nj+" opération(s) classée(s) d'après leur facture")} // v36
-    if(k==="releves"&&!rawLoad("gescount-classe-v36-"+P.magasin)){let n=0;change(x=>{for(const o of Object.values(x.ops))if(!o.pole){const pl=classer(x,o.lib,o.montant);if(pl){o.pole=pl;n++}}},P.magasin);rawSave("gescount-classe-v36-"+P.magasin,"1");if(n)toast(n+" opération(s) bancaire(s) classée(s) automatiquement")} // v32
+    if(k==="releves"&&!rawLoad("gescount-classe-v38-"+P.magasin)){let n=0;change(x=>{for(const o of Object.values(x.ops))if(!o.pole){const pl=classer(x,o.lib,o.montant);if(pl){o.pole=pl;n++}}},P.magasin);rawSave("gescount-classe-v38-"+P.magasin,"1");if(n)toast(n+" opération(s) bancaire(s) classée(s) automatiquement")} // v32
     if(k==="justificatifs"&&!rawLoad("gescount-just-v32-"+P.magasin)){const R=new Set(Object.values(STORE[P.magasin].justifs||{}).filter(j=>j.t==="fac"&&/-12-31$/.test(j.date||"")&&j.rel).map(j=>j.rel));
       for(const key of Object.keys(vus))if(R.has(key.split("|")[0]))vus[key]="reprise";rawSave("gescount-just-v32-"+P.magasin,"1")} // v32 : Casio « MAINT 2026 » daté du 31/12 (date de fin de contrat)
     if(k==="bulletins"){const fl="gescount-bul-v32-"+P.magasin;const srcs=new Set(Object.values(STORE[P.magasin].bulletins||{}).map(b=>String(b.source||"").replace(/ p\.\d+$/,"")));
@@ -1291,7 +1296,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
       const sans=Object.entries(STORE[P.magasin].releves).filter(([,r])=>!r.rel&&!r.sto&&r.fichier&&parNom[r.fichier]);
       if(sans.length)change(x=>{for(const [id,r] of sans)if(x.releves[id]){x.releves[id].rel=parNom[r.fichier];x.releves[id].dos="releves"}},P.magasin)}
     const flush=()=>{if(lot.length){nj+=enregistrerJustifs(lot.splice(0),P.magasin)}try{rawSave("gescount-"+k+"-vus",JSON.stringify(vus))}catch(e){}};
-    const justif=(pages,nom,rel,key)=>{const j=parseJustif(pages,nom,rel);if(!j)return false;if(P.depuis&&j.date&&j.date.slice(0,7)<P.depuis){vus[key]="avant "+P.depuis+"#"+LECT_V;return true}
+    const justif=(pages,nom,rel,key)=>{const j=parseJustif(pages,nom,rel);if(!j){retirerNonLu(P.magasin,rel);return false} // v38 : relu et ce n'est plus une facture → l'ancien « non lu » disparaîtif(P.depuis&&j.date&&j.date.slice(0,7)<P.depuis){vus[key]="avant "+P.depuis+"#"+LECT_V;return true}
       if(vus[key]==="reprise")j.relu=true;lot.push({j,dos:k,rel});vus[key]=j.t==="fac"&&!j.statut?"non lu#"+LECT_V:"importé (justificatif) le "+todayISO();if(lot.length>=25)flush();return true}; // v22 : un document non lu sera relu quand la lecture s'améliore (LECT_V)
     for(const fl of L.files.sort((a,b)=>a.rel<b.rel?-1:1)){const key=fl.rel+"|"+fl.size+"|"+fl.mtime,rep12=vus[key]==="reprise";if(vus[key]&&!rep12)continue;
       const nom=fl.rel.split("/").pop();nlu++;D0.msg="Lecture… "+nlu+" fichier(s)";if(S.modal&&nlu%5===0)renderModal();if(nlu%50===0)flush();
@@ -1758,6 +1763,7 @@ function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=n
   change(z=>{for(const k of x.rel)delete z.releves[k];for(const k of x.ops)delete z.ops[k];for(const k of x.just)delete z.justifs[k];for(const k of x.bul)delete z.bulletins[k];
     for(const id of E){delete z.employes[id];for(const[k,b]of Object.entries(z.bulletins||{}))if(b.emp===id)delete z.bulletins[k];for(const[k,c]of Object.entries(z.conges||{}))if(c.emp===id)delete z.conges[k]}},magId); // v31 : salariés retirés comme « Supprimer » dans SALARIÉS
   toast(x.rel.length+" relevé(s), "+x.just.length+" justificatif(s), "+x.bul.length+" bulletin(s) et "+E.size+" salarié(s) de "+storeNom(x.autre)+" retirés de "+storeNom(magId))}
+function retirerNonLu(magId,rel){const d=STORE[magId];if(!d||!d.justifs||!rel)return;const ids=Object.entries(d.justifs).filter(([,v])=>v.t==="fac"&&!v.statut&&memeFichier(v.rel,rel)).map(([k])=>k);if(ids.length)change(z=>{for(const k of ids)delete z.justifs[k]},magId)}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
   for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
   if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((v.rel===y.j.rel&&(!v.statut||y.j.relu))||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
