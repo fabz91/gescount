@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="26">
+<meta name="gc-version" content="27">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=26,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=27,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1174,7 +1174,7 @@ function saveBul(){const I=S.bulImport;if(!I)return;const R=I.rows.filter(r=>r.o
    Le PC pilote (portable de la comptable : démarrage avec Windows + connexion automatique) lit ces dossiers au démarrage puis
    toutes les 15 min, même verrouillé ou en petite icône, et la synchronisation partage tout avec les autres postes.
    Chaque fichier n'est lu qu'une fois ; ce qui est déjà dans GESCOUNT est ignoré. */
-const LECT_V=4; // à augmenter quand la lecture des PDF change : les fichiers non reconnus sont alors relus
+const LECT_V=5; // à augmenter quand la lecture des PDF change : les fichiers non reconnus sont alors relus
 const DOS={releves:{nom:"relevés bancaires",ic:"🏦",busy:false,msg:"",last:null},bulletins:{nom:"bulletins de paie",ic:"📄",busy:false,msg:"",last:null},justificatifs:{nom:"justificatifs",ic:"🧾",busy:false,msg:"",last:null}};
 const dosReg=k=>(S.poste&&S.poste[k])||null;
 function dosVus(k){let v={};try{v=JSON.parse(rawLoad("gescount-"+k+"-vus")||"{}")||{}}catch(e){}
@@ -1293,7 +1293,7 @@ const pad=n=>String(n).padStart(2,"0");
 const y4=y=>String(y).length===2?"20"+y:String(y);
 // --- montants : « 1 234,56 », « 1.234,56 », « 1234,56 », « 7.06 », « 141,98- », « -141,98 »
 const RE_M=/(^|[^\d,.])(-\s?)?(\d{1,3}(?:[   .]\d{3})+|\d+)([,.])(\d{2})(?![\d])(-?)/g;
-function montants(s){const out=[];let m;RE_M.lastIndex=0;const t=String(s);
+function montants(s){const out=[];let m;RE_M.lastIndex=0;const t=String(s).replace(/(?<![\d,.])(\d{1,3}(?:,\d{3})+)\.(\d{2})(?![\d])/g,(x,a,b)=>a.replace(/,/g,"")+"."+b); // v27 : « 1,750.00 » (LTZ, format anglais)
   while((m=RE_M.exec(t))){if(m[4]==="."&&/[   ]/.test(m[3]))continue; // « 1 234.56 » rare : on ignore
     if(m[4]==="."&&/\./.test(m[3]))continue;
     const v=parseFloat(m[3].replace(/[   .]/g,"")+"."+m[5]);const neg=!!m[2]||m[6]==="-";
@@ -1384,7 +1384,7 @@ const F=[ // id, nom affiché, catégorie, test sur le texte (majuscules sans ac
  ["megroup","ME Group (photomaton)","recettes",/ME-GROUP|ME GROUP/],
  ["pickup","Pickup","recettes",/PICKUP/],
  ["vinted","Vinted Go","recettes",/VINTED/],
- ["up","Up (titres-restaurant)","recettes",/UPCOOP|UP COOP|\bUP-A1/],
+ ["up","Up (titres-restaurant)","recettes",/UPCOOP|UP COOP|\bUP-A1|(^|\/)UP( OK| RESTAU| SERVICE)?(\/|$)/], // v27 : dossiers « UP OK / UP RESTAU » (Clamart)
  ["edenred","Edenred","recettes",/EDENRED/],
  ["bimpli","Bimpli","recettes",/BIMPLI|SWILE/],
  ["pluxee","Pluxee","recettes",/PLUXEE/],
@@ -1394,7 +1394,7 @@ const F=[ // id, nom affiché, catégorie, test sur le texte (majuscules sans ac
 const CAT_DOSSIER=[[/^FOURNISSEURS\b/,"marchandises"],[/^DIAPAR\b/,"marchandises"],[/^PRESTATAIRES\b/,"prestataires"],[/^REDEVANCES\b/,"recettes"],[/^(TR|KADEOS|BON DE REDUCTION)\b/,"recettes"],
  [/^LOYER\b|^CHARGES\b/,"loyer"],[/^(ENGIE)\b/,"energie"],[/^(ORANGE|MICROSOFT)\b/,"telecom"],[/^ASSURANCE|^AXA|^NATIXIS/,"assurances"],[/^VEHICULES/,"vehicules"],[/^INTERIM/,"interim"],
  [/^(TLPE|SIOM|SACEM)/,"taxes"],[/^FACTURES DIVERSES/,"divers"]];
-const MOISDOS=/^(JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE|FACTURES|AVOIRS?|\d.*|DU .*|POINT .*)$/;
+const MOISDOS=/^(JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE|FACTURES?|FACTURES? DIVERSES?|TR|AVOIRS?|\d.*|DU .*|POINT .*)$/;
 function fourDossier(rel){const p=up(rel).split("/").slice(0,-1);if(!p.length)return null;
   if(/^(FOURNISSEURS|PRESTATAIRES|REDEVANCES|LOYER|ORANGE|ASSURANCE|VEHICULES|DIAPAR)$/.test(p[0])){const x=p.slice(1).find(s=>!MOISDOS.test(s));return x?x.replace(/\s+\d.*$/,"").trim():null}
   return MOISDOS.test(p[0])?null:p[0].replace(/\s+\d.*$/,"").trim()}
@@ -1404,12 +1404,17 @@ const PAS_FACTURE=[[/CYBER\+\s*ENTREPRISE/,"virement Cyber+"],[/LETTRES? DE CHAN
  [/RECEPISSE DE LIVRAISON|ACCUSE (DE )?RECEPTION/,"bon de livraison / accusé de réception"],[/BULLETIN DE (PAIE|SALAIRE)|TOTAL VERSE PAR L.EMPLOYEUR/,"bulletin de paie"],[/SOLDE (CREDITEUR|DEBITEUR) AU|ECHELLE DE COMPTE|TICKET AGIOS/,"document bancaire"],
  [/^\s*DEVIS\b|\bDEVIS N/m,"devis"],[/RAPPORT D.INTERVENTION|BON D.INTERVENTION/,"rapport d'intervention"],[/EXTRAIT DE COMPTE|EXTRAIT_COMPTE/,"extrait de compte"],[/QUESTIONNAIRE|PROPOSITION D.ASSURANCE/,"questionnaire / proposition"],
  [/SITUATION DE COMPTE|BILAN DES CHARGES|BILAN-CHARGES/,"situation de compte (charges)"],[/FONDS DE GARANTIE DES DEPOTS/,"information bancaire"],[/RELEVE D.OPERATION/,"relevé d'opération"]];
-const PAS_FACTURE_NOM=[[/(^|[\s_-])RIB([\s_.-]|$)/,"RIB"],[/BON DE LIVRAISON|^BL[\s_-]|BORDEREAU|LISTING/,"bon de livraison / bordereau"],[/^RELEVE|RELEVE_FID|RELEVE FID/,"relevé"],[/BON DE COMPTAGE|(^|_)BLC(_|\d)/,"bon de livraison / comptage"],[/QUESTIONNAIRE|^DEVIS/,"devis / questionnaire"]];
+const PAS_FACTURE_TETE=[[/MANDAT DE PRELEVEMENT/,"mandat de prélèvement"],[/RECAPITULATIF DE VOTRE DEMANDE/,"demande en ligne"],[/RECU AU TITRE DES DONS/,"reçu de don (vierge)"],[/DISPOSITIONS PARTICULIERES|ATTESTATION D.ASSURANCE/,"contrat / attestation d'assurance"],[/UBER EATS MANAGER/,"relevé de versements Uber Eats"]]; // v27 : début du document seulement
+const PAS_FACTURE_NOM_SANS_MONTANT=[[/^ATTESTATION|RESILIATION|RELANCE|TABLEAU AMORTISSEMENT|^CHEQUES?\b|REGLEMENT ESP|^CONTRAT/,"attestation / contrat / courrier"],[/ACCUSE (DE )?RECEPTION|^COMMANDE|\bCOMMANDE MAGASIN/,"commande / accusé de réception"]]; // v27 : seulement si le nom n'a pas de montant
+const PAS_FACTURE_DOS=[[/(^|\/)FIDELITE(\/|$)/,"relevé de fidélité"],[/(^|\/)(BL|COMMANDE|RETOUR)(\/|$)/,"bon de livraison / commande / retour"]]; // v27
+const PAS_FACTURE_NOM=[[/(^|\s)BL(\s|$)/,"bon de livraison"],[/(^|[\s_-])RIB([\s_.-]|$)/,"RIB"],[/BON DE LIVRAISON|^BL[\s_-]|BORDEREAU|LISTING/,"bon de livraison / bordereau"],[/^RELEVE|RELEVE_FID|RELEVE FID/,"relevé"],[/BON DE COMPTAGE|(^|_)BLC(_|\d)/,"bon de livraison / comptage"],[/QUESTIONNAIRE|^DEVIS/,"devis / questionnaire"]];
 // --- recherche d'un montant ou d'une date après une étiquette (même ligne, sinon colonne en dessous)
 function apres(L,re,kind,opt={}){const res=[];
   for(let i=0;i<L.length;i++){const l=L[i],T=up(l.text);re.lastIndex=0;let m;const reg=new RegExp(re.source,"g");
     while((m=reg.exec(T))){const pos=m.index+m[0].length;
       const rest=l.text.slice(pos);let found=kind==="m"?montants(rest).filter(x=>x.i<(opt.loin||60)):dates(rest).filter(x=>x.i<(opt.loin||40));
+      if(kind==="m"&&!found.length){let c=rest.slice(0,40),c0;do{c0=c;c=c.replace(/(\d)\s+(?=[\d.,])/g,"$1").replace(/([.,])\s+(?=\d)/g,"$1")}while(c!==c0);found=montants(c).filter(x=>x.i<(opt.loin||60))}
+      if(kind==="d"&&!found.length){const c=rest.slice(0,40).replace(/(\d)\s+(?=\d)/g,"$1").replace(/\s*([\/.])\s*(?=\d)/g,"$1");found=dates(c).filter(x=>x.i<(opt.loin||40))} // v27 : « 8 septembre 202 6 » : « 3 9 5 2 . 8 0 » (Poly Presta), « 120 ,00 » (DIAPAR partenaires)
       if(kind==="m"&&opt.pasHT&&found.length&&/\bH\.?\s?T\.?\b|HORS\s*TAXE|EXCLUDING/.test(up(rest.slice(0,found[0].i))))continue; // « total facture (EUR HT) »
       if(found.length){res.push({v:kind==="m"?found[0].v:found[0].iso,i,mode:"ligne"});continue}
       // colonne : position x de l'étiquette dans la ligne
@@ -1426,10 +1431,10 @@ function dansColonne(l,xl,xr,kind){const mid=(xl+xr)/2,larg=Math.max(30,(xr-xl))
   return best}
 const E={
  ttc:/NET\s*A\s*PAYER|NET\s*À\s*PAYER|TOTAL\s*(DE\s*LA\s*)?FACTURE(?!\s*PREC)(?!\s*\(?EUR\s*HT)|TOTAL\s*T\.?\s*T\.?\s*C\.?|MONTANT\s*T\.?\s*T\.?\s*C\.?(?:\s*A\s*PAYER)?|TOTAL\s*\(?INCLUDING\s*TAX\)?|SOMME\s*A\s*PAYER|TOTAL\s*A\s*PAYER|MONTANT\s*A\s*PAYER|MONTANT\s*TOTAL\s*T\.?T\.?C|POUR\s*LA\s*SOMME\s*DE|TOTAL\s*DU\s*MONTANT\s*PRELEVE|TOTAL\s*AMOUNT|\bTTC\s*=|TOTAL\s*FACTURE\s*TTC|MONTANT\s*TOTAL|TOTAL\s*TTC|RESTE\s*A\s*(REGLER|PAYER)|MONTANT\s*DU\b|TOTAL\s*ECHEANCE|MONTANT\s*NET\s*REMBOURSE[^0-9]*|MONTANT\s*R.?GL.?\s*EN\s*VOTRE\s*FAVEUR|NET\s*A\s*VOUS\s*VERSER|MONTANT\s*DU\s*VIREMENT|^TOTAL(?!\s*(H|T\.?V|TVA|DES|DU|POUR|COLIS|POIDS|NB|BRUT|PRODUITS|LIGNES|SERVICES|AJUST|REMUN))/,
- ht:/TOTAL\s*H\.?\s*T\.?(?!\s*DE LA PAGE)|MONTANT\s*(NET\s*)?H\.?\s*T\.?|TOTAL\s*\(?EXCLUDING\s*TAX\)?|TOTAL\s*HORS\s*TAXES?|TOTAL\s*NET\b|SUBTOTAL|TOTAL\s*HTVA|TOTAL\s*SERVICES\s*\(HT\)|TOTAL\s*REDEVANCE\s*HT\s*=|TOTAL\s*FACTURE\s*\(EUR\s*HT\)|SOUS[- ]TOTAL\s*HT/,
+ ht:/TOTAL\s*H\.?\s*T\.?(?!\s*DE LA PAGE)|MONTANT\s*HORS\s*T\.?\s*V\.?\s*A\.?|MONTANT\s*(NET\s*)?H\.?\s*T\.?|TOTAL\s*\(?EXCLUDING\s*TAX\)?|TOTAL\s*HORS\s*TAXES?|TOTAL\s*NET\b|SUBTOTAL|TOTAL\s*HTVA|TOTAL\s*SERVICES\s*\(HT\)|TOTAL\s*REDEVANCE\s*HT\s*=|TOTAL\s*FACTURE\s*\(EUR\s*HT\)|SOUS[- ]TOTAL\s*HT/,
  tva:/TOTAL\s*T\.?\s*V\.?\s*A\.?|MONTANT\s*(DE\s*LA\s*)?T\.?\s*V\.?\s*A\.?|MONTANT\s*TOTAL\s*DE\s*LA\s*TVA(\s*PAYEE)?|TAX\s*AMOUNT|\bTVA\s*=|TOTAL\s*TAXES?\b/,
- date:/DATE\s*(DE\s*(LA\s*)?)?FACTUR(E|ATION)|DATE\s*D.?EMISSION|INVOICE\s*DATE|DOCUMENT\s*DATE|FACTURE\s*(N°?\s*\S+\s*)?DU|DATE\s*DE\s*L.AVOIR|DATE\s*:|^DATE\b|DATE\s*FACT/,
- ech:/ECHEANCE|DATE\s*LIMITE|PAYABLE\s*LE|EST\s*DU\s*LE|PREVU\s*LE|A\s*REGLER\s*AVANT|DUE\s*DATE|PRELEVE\s*LE|PRELEVEMENT\s*LE|A\s*PAYER\s*AVANT/,
+ date:/DATE\s*(DE\s*(LA\s*)?)?FACTUR(E|ATION)|DATE\s*D.?EMISSION|INVOICE\s*DATE|DOCUMENT\s*DATE|FACTURE\s*(N°?\s*\S+\s*)?DU|DATE\s*DE\s*L.AVOIR|DATE\s*:|^DATE\b(?!\s*D.\s*(ECHEANCE|EXPIRATION|LIVRAISON|PRELEVEMENT|COMMANDE))|DATE\s*FACT/,
+ ech:/ECHEANCE(?!\s*D[EU]\s*(LA\s*)?CONTRAT)|DATE\s*LIMITE|PAYABLE\s*LE|EST\s*DU\s*LE|PREVU\s*LE|A\s*REGLER\s*AVANT|DUE\s*DATE|PRELEVE\s*LE|PRELEVEMENT\s*LE|A\s*PAYER\s*AVANT/,
  num:/(?:FACTURE|AVOIR|INVOICE)\s*(?:N[°O]\.?|NUMERO|NUM\.?)?\s*:?\s*([A-Z]{0,4}[\-]?\d[A-Z0-9\-\/]{3,})|N[°O]\s*(?:DE\s*)?(?:FACTURE|DOCUMENT|PIECE)\s*:?\s*([A-Z0-9][A-Z0-9\-\/ ]{3,}?)(?=\s{1,}[A-Z]{4,}|\s*$)|NUMERO\s*DE\s*(?:LA\s*)?FACTURE\s*:?\s*(\S+)|FCT\s*N°\s*:?\s*(\S+)|N°\s*PIECE\s*:?\s*(\S+)/,
 };
 // DIAPAR (factures EPIC / FRAIS) : montants en centimes dans le corps ; totaux « … EUR » ; règle HT + taxes = TTC (comme GESMAR)
@@ -1452,11 +1457,15 @@ function fraisCarte(L,T,nom){const r={t:"facture",four:"Banque Populaire (frais 
     if(a.length>=3){const [enc,com,inter]=a.slice(-3);Object.assign(r,{enc,com,inter,ttc:com,ht:com,statut:"ok",note:"encaissements carte "+enc.toFixed(2).replace(".",",")+" € · commissions "+(com/enc*100).toFixed(2).replace(".",",")+" %"});return r}}
   r.note="frais carte : total introuvable (format changé ?)";return r}
 function lire(LL,rel){
-  const L=LL.flat(),T=up(L.map(l=>l.text).join("\n")),nom=String(rel||"").split("/").pop(),N=lireNom(nom);
-  for(const [re,lib] of PAS_FACTURE)if(re.test(T.slice(0,4000)))return {t:"autre",lib,fichier:nom};
+  const L=LL.flat(),T=up(L.map(l=>l.text).join("\n")),nom=String(rel||"").split("/").pop(),N=lireNom(nom);if(N.date&&!okDate(N.date))delete N.date; // v27 : « SEDIF 20.02.06 » (faute de frappe)
+  const H15=L.slice(0,15).map(l=>up(l.text)).join("\n"),estFac=/\bFACTURE\b/.test(H15)&&!/PRO\s?FORMA/.test(H15); // v27 : facture + LCR jointe (Graines Bocquet), facture « suivant devis n° » (ATS, Bati Sta, JBG2)
+  for(const [re,lib] of PAS_FACTURE)if(re.test(T.slice(0,4000))&&!(estFac&&(lib==="relevé LCR"||lib==="devis")))return {t:"autre",lib,fichier:nom};
+  for(const [re,lib] of PAS_FACTURE_TETE)if(re.test(T.slice(0,600)))return {t:"autre",lib,fichier:nom};
   for(const [re,lib] of PAS_FACTURE_NOM)if(re.test(up(nom)))return {t:"autre",lib,fichier:nom};
+  if(N.ttc==null)for(const [re,lib] of PAS_FACTURE_NOM_SANS_MONTANT)if(re.test(up(nom)))return {t:"autre",lib,fichier:nom};
+  for(const [re,lib] of PAS_FACTURE_DOS)if(re.test(up(rel).split("/").slice(0,-1).join("/")))return {t:"autre",lib,fichier:nom};
   const dosU=up(rel).split("/").slice(0,-1).join("/"),H=up(LL[0]?LL[0].slice(0,18).map(l=>l.text).join("\n"):"");
-  const fiche=F.find(f=>f[3].test(dosU))||F.find(f=>f[3].test(H))||F.find(f=>f[3].test(up(nom)))||F.find(f=>f[3].test(T.slice(0,6000)));
+  const fiche=F.find(f=>f[3].test(dosU))||F.find(f=>f[3].test(H))||F.find(f=>f[3].test(up(nom)))||(fourDossier(rel)||(N.mot&&N.mot.length>=3&&(N.ttc!=null||N.date))?null:F.find(f=>f[3].test(T.slice(0,6000)))); // v27 : le dossier / le nom de la comptable avant un mot trouvé n'importe où (« Orange » dans un contrat Generali)
   if(/^(FACT|AVOIR)-(EPIC|FRAIS)-/i.test(nom))return diapar(L,T,nom);
   if(/RECAPITULATIF MENSUEL DES FRAIS D.ENCAISSEMENT PAR CARTE/.test(T))return fraisCarte(L,T,nom);
   const four=fiche?fiche[1]:(fourDossier(rel)||N.mot||"?"),fid=fiche?fiche[0]:"x:"+up(four).replace(/[^A-Z0-9]+/g,"");
@@ -1465,29 +1474,39 @@ function lire(LL,rel){
   if(!L.length||T.replace(/\s/g,"").length<40){ // scan : nom du fichier
     if(N.ttc!=null){Object.assign(r,{date:N.date||null,ech:N.ech||null,ttc:N.ttc,src:"nom",statut:"nom"});if(r.ttc<0){r.t="avoir"}return r}
     return {...r,statut:null,note:"scan sans montant dans le nom"}}
+  if(/VALANT QUITTANCE|VAUT QUITTANCE/.test(T)&&/A L.ORDRE DE\s*:?\s*S\.?A\.?R\.?L\.?\s*CLAMART DISTRIBUTION|A L.ORDRE DE\s*:?\s*S\.?A\.?R\.?L\.?\s*BREDIS/.test(T)){ // v27 : quittance de loyer émise par le magasin (sous-location DAMA) = recette
+    const v=re=>{const x=apres(L,re,"m")[0];return x?r2(Math.abs(x.v)):null};const tot=v(/TOTAL\s*ECHEANCE/),lo=v(/LOYER\s*PRINCIPAL/),ch=v(/^CHARGES/),tv=v(/^TVA\s*\d+\s*%/);
+    Object.assign(r,{cat:"recettes",ttc:tot,ht:lo!=null?r2(lo+(ch||0)):null,tva:tv,date:N.date||(apres(L,/CLAMART LE|BREDIS LE|LE\s/,"d")[0]||{}).v||null,note:"quittance de loyer émise (sous-location)"});
+    r.statut=tot==null?null:(r.ht!=null&&tv!=null&&Math.abs(r2(r.ht+tv)-tot)<0.011?"ok":"verif");if(tot==null)r.note+=" : total introuvable";return r}
   const head=T.split("\n").slice(0,25).join("\n");
   if(/\bAVOIR\b/.test(head)&&!/AVOIR DE PRIX|FACTURE\s*N/.test(head.slice(0,200)))r.t="avoir";
   // montants
   const cT=apres(L,E.ttc,"m",{pasHT:true}),cH=apres(L,E.ht,"m"),cV=apres(L,E.tva,"m");
   // « 41,84 € TTC » / « 34,87 € HT » (Orange)
-  for(let i=0;i<L.length;i++){const U=up(L[i].text);let m;const re=/(-?\d{1,3}(?:[ \u00a0.]\d{3})*,\d{2})\s*(?:€|EUR)?\s*(TTC|HT)\b/g;while((m=re.exec(U))){const v=montants(m[1])[0];if(v)(m[2]==="TTC"?cT:cH).push({v:v.v,i,mode:"suffixe"})}}
+  for(let i=0;i<L.length;i++){const U=up(L[i].text);let m;const re=/(?<![\d.,])(-?\d{1,3}(?:[ \u00a0.]\d{3})*,\d{2})\s*(?:€|EUR)?\s*(TTC|HT)\b/g;while((m=re.exec(U))){const v=montants(m[1])[0];if(v)(m[2]==="TTC"?cT:cH).push({v:v.v,i,mode:"suffixe"})}}
   const vals=a=>[...new Set(a.map(x=>r2(Math.abs(x.v))))].filter(v=>v>0);
   const T1=vals(cT),H1=vals(cH),V1=vals(cV);
   let ttc=null,ht=null,tva=null,ok=false;
   const tousM=()=>{const s=new Set();for(const l of L){for(const m of montants(l.text))s.add(r2(Math.abs(m.v)));for(const m of montants(l.text.replace(/(\d)\s+(?=\d)/g,"$1").replace(/\s*,\s*/g,",")))s.add(r2(Math.abs(m.v)))}return s};
   if(N.ttc!=null&&T1.some(t=>Math.abs(t-Math.abs(N.ttc))<0.011)){ttc=r2(Math.abs(N.ttc));ok=true}
-  if(!ok)for(const t of T1){for(const h of H1){const v=V1.find(v=>Math.abs(r2(h+v)-t)<0.02);if(v!=null){ttc=t;ht=h;tva=v;ok=true;break}}if(ok)break}
+  if(!ok)for(const t of [...T1].sort((a,b)=>b-a)){for(const h of H1){const v=V1.find(v=>Math.abs(r2(h+v)-t)<0.02);if(v!=null){ttc=t;ht=h;tva=v;ok=true;break}}if(ok)break} // v27 : le plus grand total d'abord (Gazel : « total frais » avant le total de la facture)
   if(!ok&&N.ttc!=null){const a=r2(Math.abs(N.ttc));if(tousM().has(a)){ttc=a;ok=true;r.note="montant du nom retrouvé dans le document"}}
   if(ok&&N.ttc!=null&&Math.abs(Math.abs(N.ttc)-ttc)>0.011){ok=false;r.note="le nom du fichier indique "+N.ttc+" €, le document "+ttc+" €"}
   if(ttc==null&&T1.length){ttc=cT.map(x=>r2(Math.abs(x.v))).filter(v=>v>0).pop();} // dernier « total TTC / net à payer » du document
   if(ttc!=null&&ht==null){ // HT le plus proche en dessous du TTC avec une TVA plausible (0 à 20 %)
     const hs=H1.filter(h=>h<=ttc+0.001&&(ttc-h)/h<=0.2005).sort((a,b)=>b-a);if(hs.length){ht=hs[0];const v=V1.find(v=>Math.abs(r2(ht+v)-ttc)<0.02);tva=v!=null?v:r2(ttc-ht);if(v!=null||T1.length)ok=ok||v!=null||plaus(ht,ttc)}}
   if(ttc!=null&&N.ttc!=null&&Math.abs(Math.abs(N.ttc)-ttc)<0.011)ok=true;
+  if(ttc!=null&&!ok){ // v27 : HT et TVA sur la même ligne que le total (« -49,14 -9,83 20,00 -58,97 », Brink's)
+    for(const l of L){const a=montants(l.text).map(x=>r2(Math.abs(x.v)));if(!a.includes(ttc))continue;for(let i=0;i<a.length&&!ok;i++)for(let j=0;j<a.length&&!ok;j++)if(i!==j&&a[i]>a[j]&&a[i]<ttc&&Math.abs(r2(a[i]+a[j])-ttc)<0.011&&plaus(a[i],ttc)){ht=a[i];tva=a[j];ok=true}if(ok)break}}
+  if(ttc!=null&&!ok&&/MONTANT\s*NET\s*REMBOURSE|NET\s*A\s*VOUS\s*VERSER|MONTANT\s*R.?GL.?\s*EN\s*VOTRE\s*FAVEUR|TOTAL\s*FRAIS\s*TTC/.test(T)){ // v27 : remboursement de titres-restaurant : net = brut − frais TTC
+    const M=[...tousM()];if(M.some(b=>M.some(f=>f>0&&f<b&&Math.abs(r2(b-f)-ttc)<0.011))){ok=true;r.note="remboursement net = brut − frais"}}
   r.ttc=ttc;r.ht=ht;r.tva=tva;
   if(r.ttc!=null&&(r.t==="avoir"||(N.ttc!=null&&N.ttc<0)||cT.some(x=>x.v<0&&Math.abs(Math.abs(x.v)-r.ttc)<0.01))){r.t="avoir"}
   // dates et numéro
   const dl=apres(L,E.date,"d").map(x=>x.v).filter(okDate);const dDoc=dl[0]||null;
   r.date=N.date&&!(dDoc&&dDoc.slice(5)===N.date.slice(5)&&dDoc.slice(0,4)!==N.date.slice(0,4))?N.date:(dDoc||N.date||(dates(T.slice(0,3000)).map(x=>x.iso).find(okDate))||null); // nom du fichier d'abord ; année corrigée par le PDF (même jour et mois)
+  if(!r.date){const MO="JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE".split("|");const re=new RegExp("(?:PERIODE\\s*:?\\s*)?("+MO.join("|")+")\\s+(20\\d\\d)");
+    const m=T.replace(/(\d)\s+(?=\d)/g,"$1").match(new RegExp("PERIODE\\s*:?\\s*("+MO.join("|")+")\\s+(20\\d\\d)"))||up(nom).match(re);if(m){const mo=MO.indexOf(m[1])+1;r.date=m[2]+"-"+pad(mo)+"-"+pad(new Date(+m[2],mo,0).getDate())}} // v27 : facture mensuelle sans date (Poly Presta : « PERIODE : JUIN 2026 ») = dernier jour du mois
   const el=apres(L,E.ech,"d",{loin:60}).map(x=>x.v).filter(d=>okDate(d)&&(!r.date||d>=r.date));r.ech=el[0]||N.ech||null;
   let mn=null;for(const l of L){const m=up(l.text).match(E.num);if(m){mn=(m[1]||m[2]||m[3]||m[4]||m[5]||"").trim();if(mn&&/\d/.test(mn)&&!/^FR\d{11}$/.test(mn))break;mn=null}}
   if(!mn){ // colonne « N° de facture » / « N° »

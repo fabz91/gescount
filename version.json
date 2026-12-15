@@ -1,1 +1,1 @@
-{"version": 26, "note": "Table commune ges_docs : le portable de la comptable partage les documents lus (avec leur PDF) et les factures modèles avec les autres logiciels GES (jamais la paie ni la banque)"}
+{"version": 27, "note": "Lecteur de documents : formats propres à Clamart (Poly Presta, LTZ, DIAPAR partenaires, Graines Bocquet, Gazel, Orange, Brink's, titres-restaurant, quittances DAMA) ; contrats, attestations, relevés Uber Eats et fidélité écartés"}
