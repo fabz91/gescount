@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="38">
+<meta name="gc-version" content="39">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -548,7 +548,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=38,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=39,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -2279,7 +2279,7 @@ document.addEventListener("input",e=>{if(e.target.id==="docText"){S.docText=e.ta
 document.addEventListener("submit",e=>{const f=e.target;if(!f.closest("#app"))return;e.preventDefault();
   if(f.id==="empForm"){const v=readForm("em-",["nom","prenom","poste","contrat","entree","finContrat","finEssai","visite","heures","taux","sortie","notes"]);if(!v.nom){toast("Le nom est obligatoire");return}
     const o={...v,nom:v.nom.toUpperCase(),heures:parseNum(v.heures),taux:parseNum(v.taux),actif:true};for(const k of Object.keys(o))if(o[k]===""||o[k]==null||Number.isNaN(o[k]))delete o[k];
-    const id=S.editEmp.id||uid();change(x=>{const old=x.employes[id]||{};const keep={};["cpSolde","cpAu"].forEach(k=>{if(old[k]!=null)keep[k]=old[k]});x.employes[id]={...keep,...o}});S.editEmp=null;toast("Salarié enregistré");return}
+    const id=S.editEmp.id||uid();change(x=>{const old=x.employes[id]||{};const keep={};["cpSolde","cpAu"].forEach(k=>{if(old[k]!=null)keep[k]=old[k]});x.employes[id]={...keep,...o}});S.editEmp=null;try{document.activeElement&&document.activeElement.blur()}catch(_){};render();toast("Salarié enregistré"+(o.sortie?" · sorti le "+frDate(o.sortie):""));return} // v39 : le formulaire se ferme tout de suite (avant, il restait ouvert tant qu'un champ avait le curseur)
   if(f.id==="bulForm"){const emp=$("#bu-emp").value,mois=$("#bu-mois").value;if(!emp||!mois){toast("Choisissez le salarié et le mois");return}
     const b={emp,mois};for(const[k]of BUL_F){const v=parseNum($("#bu-"+k).value);if(Number.isNaN(v)){toast("Valeur non reconnue : "+k);return}if(v!=null)b[k]=v}
     const id=S.editBul.id||(Object.entries(D().bulletins).find(([,x])=>x.emp===emp&&x.mois===mois)||[uid()])[0];change(x=>{x.bulletins[id]={...(x.bulletins[id]&&x.bulletins[id].source?{source:x.bulletins[id].source}:{}),...b}});S.editBul=null;toast("Bulletin enregistré");return}
