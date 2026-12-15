@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="33">
+<meta name="gc-version" content="34">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=33,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=34,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -848,8 +848,10 @@ function alertes(){const d=D(),t=todayISO(),k=curK(),out=[];
   }
   {const B=bulsOf(d,k),act=emps(d).filter(empActif),sans=act.filter(e=>!B.some(b=>b.emp===e.id)),sal=-sum(opsMois(d,k).filter(o=>o.pole==="sal"&&o.montant<0),o=>o.montant);
     if(B.length&&sans.length&&sal>sum(B,b=>b.net||0)*1.15)out.push({tab:"emp",niv:"r",txt:`${sans.length} salarié(s) sans bulletin en ${MOIS[S.month].toLowerCase()} alors que la banque a payé ${e0(sal)} de salaires (bulletins lus : ${e0(sum(B,b=>b.net||0))} nets)`})} // v32
-  for(const b of bulsOf(d,k)){const p=bulsOf(d,kAdd(k,-1)).find(x=>x.emp===b.emp);if(p&&p.brut&&b.brut&&Math.abs((b.brut-(b.primes||0))/(p.brut-(p.primes||0)||p.brut)-1)<0.1&&Math.abs(b.brut/p.brut-1)>=0.1){const v=b.brut/p.brut-1;out.push({tab:"emp",niv:"o",txt:`Salaire de ${empNom(d.employes[b.emp])} : brut ${v>0?"+":"−"}${Math.abs(v*100).toFixed(0)} % par rapport à ${MOIS[+kAdd(k,-1).slice(5,7)-1].toLowerCase()}, dû aux primes (${e0(b.primes||0)})`});continue}
+  const parPrime=[];
+  for(const b of bulsOf(d,k)){const p=bulsOf(d,kAdd(k,-1)).find(x=>x.emp===b.emp);if(p&&p.brut&&b.brut&&Math.abs((b.brut-(b.primes||0))/(p.brut-(p.primes||0)||p.brut)-1)<0.1&&Math.abs(b.brut/p.brut-1)>=0.1){parPrime.push(b);continue}
     if(p&&p.brut&&b.brut){const v=b.brut/p.brut-1;if(Math.abs(v)>=0.1)out.push({tab:"emp",niv:"o",txt:`Salaire de ${empNom(d.employes[b.emp])} : brut ${v>0?"+":"−"}${Math.abs(v*100).toFixed(0)} % par rapport à ${MOIS[+kAdd(k,-1).slice(5,7)-1].toLowerCase()}`})}}
+  if(parPrime.length)out.push({tab:"emp",niv:"o",txt:`${parPrime.length} salaire(s) en hausse en ${MOIS[S.month].toLowerCase()} à cause des primes (${e0(sum(parPrime,b=>b.primes||0))} de primes au total)`}); // v34 : une seule ligne
   const nc=opsMois(d,k).filter(o=>!o.pole).length;if(nc)out.push({tab:"banque",niv:"o",txt:`${nc} opération(s) bancaire(s) de ${MOIS[S.month].toLowerCase()} non classée(s)`,act:"nonclassees"});
   const nv=nouvelles(d,k);if(nv.length)out.push({tab:"ana",niv:"o",txt:`${nv.length} nouvelle(s) dépense(s) apparue(s) en ${MOIS[S.month].toLowerCase()}`});
   const db=doublons(d,k);if(db.length)out.push({tab:"ana",niv:"r",txt:`${db.length} prélèvement(s) peut-être en double en ${MOIS[S.month].toLowerCase()}`});
