@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="34">
+<meta name="gc-version" content="35">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -379,6 +379,7 @@ tr.lrow td{color:var(--bad);background:color-mix(in srgb,var(--bad) 9%,transpare
 .avvues .c{font:500 12px var(--body);text-transform:none;opacity:.85}
 .avvues .cnt{display:inline-block;padding:0 6px;border-radius:9px;background:var(--red-2);color:var(--on-red);font:700 11px var(--body);text-transform:none}
 .band .pillbtn .cnt{display:inline-block;min-width:16px;padding:0 4px;margin-left:5px;border-radius:8px;background:#fff;color:var(--red);font-size:11px}
+.empT th,.empT td{padding-left:7px;padding-right:7px}.empT .btn.small{padding-left:7px;padding-right:7px}
 </style>
 <style>
 /* ---- GESCOUNT : compléments ---- */
@@ -547,7 +548,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=34,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=35,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -955,14 +956,14 @@ function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(
   </div>
   <div class="toolbar" style="margin-top:16px"><div class="chips">${[["actifs","En poste",nA],["sortis","Sortis",all.length-nA],["tous","Tous",all.length]].map(([v,l,c])=>`<button class="chip" data-empf="${v}" aria-pressed="${S.empFilt===v}">${l}<span class="c">${c}</span></button>`).join("")}</div>
   <button class="btn primary" data-act="newEmp">+ Nouveau salarié</button></div>
-  <div class="panel flush"><div class="band">Salariés et salaires — ${MOIS[S.month]} ${S.year} · ${esc(storeNom())}</div>${L.length||M.interim?`<div class="scroll"><table><thead><tr><th class="l">Salarié</th><th class="l">Contrat</th><th class="l">Entrée</th><th>Heures</th><th>Brut</th><th>Net à payer</th><th>Charges pat.</th><th>Coût total</th><th>Évol. coût</th><th>Congés rest.</th><th class="l">À surveiller</th><th></th></tr></thead><tbody>
+  <div class="panel flush"><div class="band">Salariés et salaires — ${MOIS[S.month]} ${S.year} · ${esc(storeNom())}</div>${L.length||M.interim?`<div class="scroll"><table class="empT"><thead><tr><th class="l">Salarié</th><th class="l">Contrat</th><th class="l">Entrée</th><th>Heures</th><th>Brut</th><th>Net à payer</th><th>Charges pat.</th><th>Coût total</th><th>Évol. coût</th><th>Congés rest.</th><th class="l">À surveiller</th><th></th></tr></thead><tbody>
     ${L.map(e=>{const b=B.find(x=>x.emp===e.id),p=P.find(x=>x.emp===e.id),c=cpInfo(d,e),w=[];
       if(e.finContrat&&daysBetween(t,e.finContrat)<=30)w.push("fin de contrat "+frD(e.finContrat));if(e.finEssai&&daysBetween(t,e.finEssai)>=0&&daysBetween(t,e.finEssai)<=15)w.push("fin d'essai "+frD(e.finEssai));if(e.visite&&daysBetween(t,e.visite)<=30)w.push("visite médicale");
-      if(!b&&empActif(e)&&B.length)w.push("pas de bulletin");
+      if(!b&&empActif(e)&&B.length)w.push("manque"); // v35 : plus court (le tableau débordait)
       return `<tr class="${empActif(e)?"":"dim"}"><td class="l"><button class="alink b" data-fiche="${e.id}">${esc(empNom(e))}</button>${e.poste?`<div class="small muted">${esc(e.poste)}</div>`:""}</td><td class="l">${esc(e.contrat||"")}${e.finContrat?" → "+frD(e.finContrat):""}</td><td class="l">${frDate(e.entree)}${e.entree?`<div class="small muted">${anc(e)}</div>`:""}</td>
-        ${b?`<td>${f2(b.heures)}</td><td>${e2(b.brut)}</td><td>${e2(b.net)}</td><td>${f2(b.chargesPat)}</td><td><b>${e2(cout(b))}</b></td><td>${evoHtml(p?evo(cout(b),cout(p)):null,true)}</td>`:`<td colspan="6" class="muted small" style="text-align:center">pas de bulletin en ${MOIS[S.month].toLowerCase()}</td>`}
+        ${b?`<td>${f2(b.heures)}</td><td>${e2(b.brut)}</td><td>${e2(b.net)}</td><td>${f2(b.chargesPat)}</td><td><b>${e2(cout(b))}</b></td><td>${evoHtml(p?evo(cout(b),cout(p)):null,true)}</td>`:`<td colspan="6" class="muted small" style="text-align:center">pas de bulletin</td>`}
         <td title="${c?esc("Solde du "+c.src):"Pas encore de bulletin avec les congés"}">${c?n2.format(c.solde).replace(",00","")+" j":"—"}</td><td class="l">${w.length?`<span class="pill warnp">${esc(w.join(" · "))}</span>`:""}</td>
-        <td class="nowrap">${b?`<button class="btn small" data-editbul="${b.id}" title="Modifier le bulletin">✎</button>`:`<button class="btn small" data-newbulemp="${e.id}" title="Saisir le bulletin de ce mois">+ bulletin</button>`} <button class="btn small danger" data-delemp="${e.id}" title="Supprimer ce salarié">🗑</button></td></tr>`}).join("")}
+        <td class="nowrap">${b?`<button class="btn small" data-editbul="${b.id}" title="Modifier le bulletin">✎</button>`:`<button class="btn small" data-newbulemp="${e.id}" title="Saisir le bulletin de ce mois">+</button>`} <button class="btn small danger" data-delemp="${e.id}" title="Supprimer ce salarié">🗑</button></td></tr>`}).join("")}
     <tr><td class="l"><b>Intérim (HT)</b><div class="small muted">${esc(iSrc)}</div></td><td class="l">Intérim</td><td></td><td colspan="4"></td><td><b>${I.v?e2(I.v):"—"}</b></td><td>${evoHtml(I.v&&Ip.v?evo(I.v,Ip.v):null,true)}</td><td></td><td></td><td></td></tr>
     <tr class="tot"><td class="l" colspan="3">TOTAL (${B.length} bulletin${B.length>1?"s":""}${I.v?" + intérim":""})</td><td>${f2(sum(B,b=>b.heures||0))}</td><td>${e2(M.brut)}</td><td>${e2(M.net)}</td><td>${f2(M.pat)}</td><td>${e2(M.tot)}</td><td>${evoHtml(evo(M.tot,Mp.tot),true)}</td><td></td><td></td><td></td></tr>
   </tbody></table></div>`:`<div class="empty-state">Aucun salarié ici.${dernierMois(d,"bul")&&!B.length?"<br>"+voirMois(dernierMois(d,"bul"),"Voir le dernier mois importé : "+kLbl(dernierMois(d,"bul")).toLowerCase()+" ›"):""}<br><small>Ajoutez-les avec « + Nouveau salarié », ou importez des bulletins de paie : les salariés sont créés automatiquement.</small></div>`}</div>
@@ -1864,14 +1865,14 @@ function vRel(){const y=S.year,nowK=mk(new Date().getFullYear(),new Date().getMo
     return `<tr>${Array.from({length:12},(_,i)=>{const k=mk(y,i),r=R.filter(x=>x.k===k).sort(relTri)[0];
       if(r){const dispo=relDispo(m.id,r);return `<td><button class="rcell ${r.controle==="ecart"?"ecart":"ok"}" data-relvoir="${m.id}|${r.id}" title="${esc(frDate(r.debut)+" → "+frDate(r.fin)+" · "+(r.fichier||"")+(dispo?"":" · PDF pas encore en ligne"))}">${r.controle==="ecart"?"⚠️":"✓"}<span class="s">${dispo?"📄 ":""}${r.n||0} op.</span></button></td>`}
       return `<td><span class="rcell ${k>=nowK?"fut":first&&k>first?"manq":"vide"}" title="${k>=nowK?"Mois pas encore terminé":first&&k>first?"Relevé manquant":"Avant le premier relevé importé"}">${k>=nowK||!(first&&k>first)?"·":"manque"}</span></td>`}).join("")}</tr>`}).join("");
-  const L0=relListe(d).filter(r=>r.k.slice(0,4)===String(y)).sort((a,b)=>a.k<b.k?1:a.k>b.k?-1:relTri(a,b)),L=L0.filter(relVrai),A=L0.filter(r=>!relVrai(r));
+  const L0=relListe(d).filter(r=>r.k.slice(0,4)===String(y)).sort((a,b)=>a.k<b.k?1:a.k>b.k?-1:relTri(a,b)),L=L0.filter(relVrai).filter(r=>r.n||!L0.some(o=>o!==r&&o.n&&o.debut===r.debut&&o.fin===r.fin)),A=L0.filter(r=>!relVrai(r)); // v35 : la copie déjà lue d'un même relevé n'est plus listée
   const nMan=MAGS.filter(m=>m.id===S.store).reduce((s,m)=>{const R=relListe(STORE[m.id]),first=R.map(r=>r.k).sort()[0];return s+Array.from({length:12},(_,i)=>mk(y,i)).filter(k=>k<nowK&&first&&k>first&&!R.some(r=>r.k===k)).length},0);
   const pilote=PC&&dosReg("releves")&&dosReg("releves").dossier;
   return `<div class="periode"><button class="nav" data-relan="-1" aria-label="Année précédente">‹</button><b style="font:800 20px var(--display);padding:0 6px">${y}</b><button class="nav" data-relan="1" aria-label="Année suivante">›</button><span class="sp"></span><button class="btn" data-go="banque">🏦 Opérations (BANQUE) ›</button></div>
   <div class="panel"><div class="band">Relevés bancaires ${y} — ${esc(storeNom())}</div><div class="scroll"><table class="rgrid"><thead><tr>${MC.map(m=>`<th>${m}</th>`).join("")}</tr></thead><tbody>${G}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">Cliquez sur un mois pour lire le relevé PDF. <span class="posi">✓</span> soldes justes · <span style="color:var(--warn)">⚠️</span> écart de solde · <span class="neg">manque</span> = pas de relevé pour ce mois${nMan?` (<b>${nMan}</b> en ${y})`:""}. 📄 = PDF consultable.${pilote&&RST.msg?" · "+esc(RST.msg):""}</p></div>
   <div class="panel flush" style="margin-top:16px"><div class="band">Extraits de compte ${y}</div>${L.length?`<div class="scroll"><table><thead><tr><th class="l">Mois</th><th class="l">Période</th><th class="l">Fichier</th><th>Opérations</th><th>Solde début</th><th>Solde fin</th><th class="l">Contrôle</th><th></th><th></th></tr></thead><tbody>
-    ${L.map(r=>{const dispo=relDispo(S.store,r);return `<tr class="${r.n?"":"dim"}"><td class="l"><b>${esc(kLbl(r.k))}</b></td><td class="l">${frDate(r.debut)} → ${frDate(r.fin)}</td><td class="l small">${esc(r.fichier||"")}${r.n?"":' <span class="muted">(copie, déjà lue)</span>'}</td><td>${r.n||0}</td><td>${e2(r.soldeDebut)}</td><td>${e2(r.soldeFin)}</td><td class="l">${r.controle==="ok"?'<span class="pill okp">✓ soldes justes</span>':r.controle?`<span class="pill warnp" title="Solde début + opérations ≠ solde fin">écart ${e2(r.ecart)}</span>`:'<span class="muted">soldes non lus</span>'}</td>
+    ${L.map(r=>{const dispo=relDispo(S.store,r);return `<tr class="${r.n?"":"dim"}"><td class="l"><b>${esc(kLbl(r.k))}</b></td><td class="l">${frDate(r.debut)} → ${frDate(r.fin)}</td><td class="l small">${esc(String(r.fichier||"").replace(/ - Copie( \(\d+\))?(?=\.pdf$)/i,""))}${r.n?"":' <span class="muted">(copie, déjà lue)</span>'}</td><td>${r.n||0}</td><td>${e2(r.soldeDebut)}</td><td>${e2(r.soldeFin)}</td><td class="l">${r.controle==="ok"?'<span class="pill okp">✓ soldes justes</span>':r.controle?`<span class="pill warnp" title="Solde début + opérations ≠ solde fin">écart ${e2(r.ecart)}</span>`:'<span class="muted">soldes non lus</span>'}</td>
       <td><button class="btn small ${dispo?"primary":""}" data-relvoir="${S.store}|${r.id}" title="${dispo?"Lire le PDF":"PDF pas encore en ligne"}">📄 Voir</button></td><td><button class="btn small" data-delrel="${r.id}">Supprimer</button></td></tr>`}).join("")}
   </tbody></table></div>`:`<div class="empty-state small">Aucun relevé ${y} pour ${esc(storeNom())}.<br><small>Les relevés arrivent tout seuls depuis le portable de la comptable, ou avec « Importer des relevés » dans BANQUE.</small></div>`}</div>
   ${A.length?`<details class="panel" style="margin-top:16px;padding:10px 14px"><summary><b>Autres documents lus comme des relevés (${A.length})</b> <span class="small muted">— factures pro, échelles de compte… sans soldes</span></summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">Mois</th><th class="l">Période</th><th class="l">Fichier</th><th>Opérations</th><th></th><th></th></tr></thead><tbody>
