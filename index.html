@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="31">
+<meta name="gc-version" content="32">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=31,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=32,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -559,7 +559,7 @@ const REGLES2=[["GAB","recet"],["EUROVIREMENT","recet"],["EDENRED","recet"],["PL
 // v18 : intérim (agences vues dans le cloud de la comptable : Clamart Poly, Ebara Services)
 const REGLES3=[["INTERIM","interim"],["CLAMART POLY","interim"],["EBARA","interim"]];
 
-const S={store:"bredis",tab:"bord",year:new Date().getFullYear(),month:new Date().getMonth(),modal:false,modalPanel:null,
+const S={store:"bredis",tab:"bord",year:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getFullYear(),month:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getMonth(), /* v32 : dernier mois complet */modal:false,modalPanel:null,
   empFilt:"actifs",editEmp:null,ficheEmp:null,editBul:null,bulImport:null,relImport:null,opFilt:"tout",opPole:"",opText:"",showRegles:false,editConge:null,locked:true};
 try{S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc","ana"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
 
@@ -797,7 +797,19 @@ function joursOuvrables(a,b){if(!a||!b||b<a)return 0;let n=0;for(let t=Date.pars
 /* banque */
 const STOP=new Set("EVI EUROVIREMENT SAC DCV PRLV SEPA VIR VIREMENT CB CARTE FACTURE FACT PAIEMENT PAI DU DE LE LA LES DES ET REF ECH MDT RUM ICS INST INSTANTANE EMIS RECU WEB PAR POUR AU A SA SAS SARL EURL SNC FR N NO NUM ORDRE BENEF DONNEUR MOTIF ID ACHAT PRELEVEMENT EUROPEEN RECURRENT PERMANENT TIP CHQ CHEQUE EN FAVEUR ECHEANCE DATE".split(" "));
 function tiers(lib){const w=[...new Set(nk(lib).split(" ").filter(Boolean))],k=w.filter(x=>!STOP.has(x)&&!/\d/.test(x)&&x.length>1);return(k.length?k:w.filter(x=>!/\d/.test(x))).slice(0,2).join(" ")||w.slice(0,2).join(" ")}
-function classer(d,lib){const L=" "+nk(lib)+" ";let best=null;for(const r of Object.values(d.regles)){const m=nk(r.motif);if(m&&L.includes(" "+m)&&d.poles[r.pole]&&(!best||m.length>nk(best.motif).length))best=r}return best?best.pole:""}
+function classer(d,lib,mt){const L=" "+nk(lib)+" ";let best=null;for(const r of Object.values(d.regles)){const m=nk(r.motif);if(m&&L.includes(" "+m)&&d.poles[r.pole]&&(!best||m.length>nk(best.motif).length))best=r}if(best)return best.pole;const a=autoPole(lib,mt);return a&&d.poles[a]?a:""}
+// v32 : sans règle, pôle deviné : mots évidents, puis fournisseurs connus de DOCUMENTS (même liste que la lecture des factures)
+const CAT_POLE={marchandises:"march",prestataires:"entret",energie:"energ",telecom:"tel",interim:"interim",loyer:"loyer",taxes:"impot",assurances:"assur",vehicules:"transp",recettes:"recet",fournitures:"autre",banque:"banque",cotisations:"autre"};
+function autoPole(lib,mt){const U=" "+nk(lib)+" ",cr=mt!=null&&mt>0;
+  if(cr&&/ REMISE CB | EDENRED | PLUXEE | UP COOP | UPCOOP | AFFILIES | BIMPLI | SWILE | CONECS | AMAZON | VINTED | PICKUP /.test(U))return"recet";
+  if(/ LCR DOMICILIEE /.test(U))return"march";
+  if(/ LOYER | SYNDICAT | QUITTANCE /.test(U))return"loyer";
+  if(/ ENGIE | EDF | GAZEL | TOTALENERGIES /.test(U))return"energ";
+  if(/ URSSAF | AG2R | KLESIA | MALAKOFF | HUMANIS | RETRAITE /.test(U))return"soc";
+  if(/ DGFIP | IMPOT | TRESOR PUBLIC /.test(U))return"impot";
+  if(/ COMMISSION | FRAIS | COTIS | ABONNEMENT CYBER /.test(U)&&/ BANQUE POPULAIRE | BP | CYBER /.test(U))return"banque";
+  const T=U.trim();for(const f of LECTEUR.F){if(f[0]==="bp"||f[0]==="groupe20"||f[0]==="partenaires")continue;try{if(f[3].test(T)){const p=CAT_POLE[f[2]];if(p==="recet"&&!cr)continue;if(p)return p}}catch(e){}}
+  return""}
 const tiersOp=o=>(o.lib1&&tiers(o.lib1))||tiers(o.lib);
 const opsAll=d=>Object.entries(d.ops).map(([id,o])=>({id,...o})).filter(o=>o.date);
 const opsMois=(d,k)=>opsAll(d).filter(o=>o.date.slice(0,7)===k);
@@ -834,14 +846,17 @@ function alertes(){const d=D(),t=todayISO(),k=curK(),out=[];
     if(e.visite){const j=daysBetween(t,e.visite);if(j<=30)out.push({tab:"emp",niv:j<0?"r":"o",txt:`${empNom(e)} : visite médicale ${j<0?"à refaire (prévue le":"le"} ${frDate(e.visite)}${j<0?")":""}`})}
     const mo=new Date().getMonth();if(mo>=2&&mo<=4){const c=cpInfo(d,e);if(c&&c.solde>0)out.push({tab:"emp",niv:mo===4?"r":"o",txt:`${empNom(e)} : ${n2.format(c.solde).replace(",00","")} jour(s) de congés à prendre avant le 31 mai`})}
   }
-  for(const b of bulsOf(d,k)){const p=bulsOf(d,kAdd(k,-1)).find(x=>x.emp===b.emp);if(p&&p.brut&&b.brut){const v=b.brut/p.brut-1;if(Math.abs(v)>=0.1)out.push({tab:"emp",niv:"o",txt:`Salaire de ${empNom(d.employes[b.emp])} : brut ${v>0?"+":"−"}${Math.abs(v*100).toFixed(0)} % par rapport à ${MOIS[+kAdd(k,-1).slice(5,7)-1].toLowerCase()}`})}}
+  {const B=bulsOf(d,k),act=emps(d).filter(empActif),sans=act.filter(e=>!B.some(b=>b.emp===e.id)),sal=-sum(opsMois(d,k).filter(o=>o.pole==="sal"&&o.montant<0),o=>o.montant);
+    if(B.length&&sans.length&&sal>sum(B,b=>b.net||0)*1.15)out.push({tab:"emp",niv:"r",txt:`${sans.length} salarié(s) sans bulletin en ${MOIS[S.month].toLowerCase()} alors que la banque a payé ${e0(sal)} de salaires (bulletins lus : ${e0(sum(B,b=>b.net||0))} nets)`})} // v32
+  for(const b of bulsOf(d,k)){const p=bulsOf(d,kAdd(k,-1)).find(x=>x.emp===b.emp);if(p&&p.brut&&b.brut&&Math.abs((b.brut-(b.primes||0))/(p.brut-(p.primes||0)||p.brut)-1)<0.1&&Math.abs(b.brut/p.brut-1)>=0.1){const v=b.brut/p.brut-1;out.push({tab:"emp",niv:"o",txt:`Salaire de ${empNom(d.employes[b.emp])} : brut ${v>0?"+":"−"}${Math.abs(v*100).toFixed(0)} % par rapport à ${MOIS[+kAdd(k,-1).slice(5,7)-1].toLowerCase()}, dû aux primes (${e0(b.primes||0)})`});continue}
+    if(p&&p.brut&&b.brut){const v=b.brut/p.brut-1;if(Math.abs(v)>=0.1)out.push({tab:"emp",niv:"o",txt:`Salaire de ${empNom(d.employes[b.emp])} : brut ${v>0?"+":"−"}${Math.abs(v*100).toFixed(0)} % par rapport à ${MOIS[+kAdd(k,-1).slice(5,7)-1].toLowerCase()}`})}}
   const nc=opsMois(d,k).filter(o=>!o.pole).length;if(nc)out.push({tab:"banque",niv:"o",txt:`${nc} opération(s) bancaire(s) de ${MOIS[S.month].toLowerCase()} non classée(s)`,act:"nonclassees"});
   const nv=nouvelles(d,k);if(nv.length)out.push({tab:"ana",niv:"o",txt:`${nv.length} nouvelle(s) dépense(s) apparue(s) en ${MOIS[S.month].toLowerCase()}`});
   const db=doublons(d,k);if(db.length)out.push({tab:"ana",niv:"r",txt:`${db.length} prélèvement(s) peut-être en double en ${MOIS[S.month].toLowerCase()}`});
-  {const F=Object.values(d.justifs||{}).filter(j=>j.t==="fac"),nl=F.filter(j=>!j.statut).length,fc=F.filter(j=>formatChange(d,j)).length;
+  {const yy=String(S.year),F=Object.values(d.justifs||{}).filter(j=>j.t==="fac"&&((j.date||j.lu||"").slice(0,4)===yy||(!j.date&&!j.statut))),nl=F.filter(j=>!j.statut).length,fc=F.filter(j=>formatChange(d,j)).length;
    if(fc)out.push({tab:"doc",niv:"r",txt:`${fc} document(s) d'un fournisseur connu ne se lisent plus (format changé ?)`,act:"doc:nonlus"});
-   else if(nl)out.push({tab:"doc",niv:"o",txt:`${nl} document(s) de la comptable non lu(s)`,act:"doc:nonlus"})}
-  const ab=abonnements(d,k).filter(a=>a.hausse&&a.date.slice(0,7)===k);if(ab.length)out.push({tab:"ana",niv:"o",txt:`${ab.length} prélèvement(s) régulier(s) en hausse : ${ab.slice(0,3).map(a=>a.t).join(", ")}`});
+   if(nl-fc>0)out.push({tab:"doc",niv:"o",txt:`${nl-fc} document(s) de la comptable non lu(s) (scans sans montant dans le nom…)`,act:"doc:nonlus"})}
+  const ab=abonnements(d,k).filter(a=>a.hausse&&a.date.slice(0,7)===k&&a.pole!=="sal"&&a.pole!=="virint");if(ab.length)out.push({tab:"ana",niv:"o",txt:`${ab.length} prélèvement(s) régulier(s) en hausse : ${ab.slice(0,3).map(a=>a.t).join(", ")}${ab.length>3?"…":""}`}); // v32 : sans les virements de salaires
   return out}
 
 /* ================= affichage ================= */
@@ -865,23 +880,42 @@ function render(){
   if(S.locked){$("#app").innerHTML="";renderModal();return}
   renderModal();
   const a=document.activeElement,aid=a&&a.id;
+  if((S.tab==="bord"||S.tab==="emp")&&AUTH.token)chargerCaGesmar(S.store); // v32
   $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,ana:vAna}[S.tab]||vBord)();
   if(aid){const el=document.getElementById(aid);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
 }
 
+/* ---------- v32 : CA HT repris de GESMAR (saisie du mois « CA HT », sinon ventes de la caisse TTC − TVA) ---------- */
+const GMCA={c:{},t:{},busy:{}};
+async function gmGet(path){const c=cfg();if(!c||!AUTH.token)return null;try{const r=await fetch(c.url+"/rest/v1/"+path,{headers:{apikey:c.key,Authorization:"Bearer "+AUTH.token}});return r.ok?await r.json():null}catch(e){return null}}
+async function chargerCaGesmar(mag){if(GMCA.busy[mag]||(GMCA.t[mag]&&Date.now()-GMCA.t[mag]<600000))return;GMCA.busy[mag]=true;
+  try{const out={},a=await gmGet("gesmar?id=eq."+encodeURIComponent(mag)+"&select=data"),docs=a&&a[0]&&a[0].data&&a[0].data.docs||{};
+    for(const [key,v] of Object.entries(docs)){const m=new RegExp("^magasins/"+mag+"/mois/(\\d{4}-\\d{2})$").exec(key);if(!m||!v)continue;
+      const ttc=Object.values(v.jours||{}).reduce((s,j)=>s+(+j.ca||0),0),ht=+v.caHTmois||0;if(ht>0)out[m[1]]={v:ht,src:"GESMAR (CA HT du mois)",ttc};else if(ttc>0)out[m[1]]={ttc}}
+    const y0=(new Date().getFullYear()-1)+"-01-01",V=await gmGet("gesmar_ventes?magasin=eq."+encodeURIComponent(mag)+"&jour=gte."+y0+"&select=jour,ca:data->ca,tva:data->tva&limit=1000")||[],P={};
+    for(const x of V){const k=String(x.jour).slice(0,7),t=Array.isArray(x.tva)?x.tva.reduce((s,r)=>s+(+r[2]||0),0):0;const q=P[k]=P[k]||{ca:0,tva:0,n:0};q.ca+=+x.ca||0;q.tva+=t;q.n++}
+    for(const [k,q] of Object.entries(P)){const o=out[k]=out[k]||{};if(o.v)continue;const jm=new Date(+k.slice(0,4),+k.slice(5,7),0).getDate();
+      if(q.n>=jm-3&&q.ca>q.tva&&q.tva>0){o.v=Math.round((q.ca-q.tva)*100)/100;o.src="caisse ("+q.n+" j, TTC − TVA)"}}
+    GMCA.c[mag]=out;GMCA.t[mag]=Date.now();uiSchedule()}
+  catch(e){console.error(e)}finally{GMCA.busy[mag]=false}}
+// CA HT du mois : montant tapé dans SALARIÉS, sinon GESMAR
+function caInfo(d,k,mag){if(d.ca&&d.ca[k]!=null&&d.ca[k]!=="")return{v:+d.ca[k],src:"saisi"};const g=(GMCA.c[mag||S.store]||{})[k];return g&&g.v?{v:g.v,src:g.src}:null}
+const caV=(d,k)=>{const c=caInfo(d,k);return c?c.v:null};
+
 /* ---------- TABLEAU DE BORD ---------- */
 function dernierMois(d,quoi){const ks=quoi==='ops'?opsAll(d).map(o=>o.date.slice(0,7)):bulsOf(d).map(b=>b.mois);return ks.length?ks.sort().pop():null}
 function voirMois(k,txt){return k&&k!==curK()?`<button class="alink b" data-gomois="${k}" style="color:var(--green-2)">${txt||"Voir "+kLbl(k).toLowerCase()+" ›"}</button>`:""}
-function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=d.ca[k],eff=emps(d).filter(empActif).length;
+function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=caV(d,k),caI=caInfo(d,k),eff=emps(d).filter(empActif).length;
   const ops=opsMois(d,k).filter(o=>!isInterne(o)),dep=-sum(ops.filter(o=>o.montant<0),o=>o.montant),rec=sum(ops.filter(o=>o.montant>0),o=>o.montant);
   const opsP=opsMois(d,kp).filter(o=>!isInterne(o)),depP=-sum(opsP.filter(o=>o.montant<0),o=>o.montant);
   const sf=soldeFin(d,k),al=alertes(),nv=nouvelles(d,k).slice(0,8);
   const pp=parPole(d,k),ppp=parPole(d,kp);
+  const enCours=k>=todayISO().slice(0,7); // v32 : pas de « −100 % » pour un mois pas fini
   const top=polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v).slice(0,8);
   return `${periode()}
   <div class="grid kpis">
-    <div class="kpi hl"><span class="lbl">Masse salariale (coût employeur)</span><span class="v">${M.n||M.interim?e0(M.tot):"—"}</span><span class="d">${M.n?M.n+" bulletin"+(M.n>1?"s":"")+(M.interim?" + intérim "+e0(M.interim):"")+" · "+evoHtml(evo(M.tot,Mp.tot),true)+" vs "+MC[+kp.slice(5,7)-1]:"aucun bulletin pour ce mois "+voirMois(dernierMois(d,"bul"),"· dernier : "+kLbl(dernierMois(d,"bul")||curK()).toLowerCase()+" ›")}</span></div>
-    <div class="kpi"><span class="lbl">Masse salariale / CA</span><span class="v">${M.n&&ca?pct(M.tot/ca):"—"}</span><span class="d">${ca?"CA HT "+e0(ca):"CA du mois à saisir dans SALARIÉS"}</span></div>
+    <div class="kpi hl"><span class="lbl">Masse salariale (coût employeur)</span><span class="v">${M.n||M.interim?e0(M.tot):"—"}</span><span class="d">${M.n?M.n+" bulletin"+(M.n>1?"s":"")+(M.interim?" + intérim "+e0(M.interim)+" HT":"")+" · "+evoHtml(evo(M.tot,Mp.tot),true)+" vs "+MC[+kp.slice(5,7)-1]:"aucun bulletin pour ce mois "+voirMois(dernierMois(d,"bul"),"· dernier : "+kLbl(dernierMois(d,"bul")||curK()).toLowerCase()+" ›")}</span></div>
+    <div class="kpi"><span class="lbl">Masse salariale / CA</span><span class="v">${M.n&&ca?pct(M.tot/ca):"—"}</span><span class="d">${ca?"CA HT "+e0(ca)+(caI&&caI.src!=="saisi"?" · "+esc(caI.src):""):"CA du mois à saisir dans SALARIÉS (ou dans GESMAR)"}</span></div>
     <div class="kpi"><span class="lbl">Effectif</span><span class="v">${eff}</span><span class="d">salarié${eff>1?"s":""} en poste</span></div>
     <div class="kpi"><span class="lbl">Dépenses du mois</span><span class="v">${ops.length?e0(dep):"—"}</span><span class="d">${ops.length?evoHtml(evo(dep,depP),true)+" vs "+MC[+kp.slice(5,7)-1]+" · recettes "+e0(rec):"aucun relevé pour ce mois "+voirMois(dernierMois(d,"ops"),"· dernier : "+kLbl(dernierMois(d,"ops")||curK()).toLowerCase()+" ›")}</span></div>
     <div class="kpi ${sf&&sf.v<0?"alert":""}"><span class="lbl">Solde bancaire</span><span class="v">${sf?e0(sf.v):"—"}</span><span class="d">${sf?"au "+frDate(sf.au):"importez un relevé"}</span></div>
@@ -890,15 +924,16 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(
     <div class="panel"><div class="band">À surveiller</div>${al.length?`<ul class="alist">${al.map(x=>`<li class="${x.niv}"><button class="alink" data-go="${x.tab}" ${x.act?`data-gofilt="${x.act}"`:""}>${esc(x.txt)}</button></li>`).join("")}</ul>`:`<div class="empty-state small">Rien à signaler pour ${MOIS[S.month].toLowerCase()} ${S.year}.</div>`}</div>
     <div class="panel"><div class="band">Nouvelles dépenses du mois</div>${nv.length?`<div class="scroll"><table><thead><tr><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td>${e2(-o.montant)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Aucune dépense nouvelle repérée (il faut au moins deux mois de relevés).</div>`}</div>
   </div>
-  <div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr><td class="l">${esc(x.p.nom)}</td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
+  <div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr><td class="l">${esc(x.p.nom+(x.p.id==="interim"?" (TTC payé)":""))}</td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${enCours?`<span class="muted small">mois en cours</span>`:evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
 
 /* ---------- SALARIÉS (v18 : SALARIÉS + SALAIRES fusionnés, intérim compris) ---------- */
 function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(S.ficheEmp);
-  const k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=d.ca[k],I=interim(d,k),Ip=interim(d,kp),ib=interimBanque(d,k);
+  const k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=caV(d,k),caI=caInfo(d,k),I=interim(d,k),Ip=interim(d,kp),ib=interimBanque(d,k);
   const B=bulsOf(d,k),P=bulsOf(d,kp),all=emps(d),nA=all.filter(empActif).length,t=todayISO();
   const filt=e=>S.empFilt==="tous"||(S.empFilt==="actifs"?empActif(e):!empActif(e));
   const L=all.filter(e=>filt(e)||B.some(b=>b.emp===e.id)).sort((a,b)=>empNom(a).localeCompare(empNom(b)));
-  const ms=Array.from({length:12},(_,i)=>kAdd(k,i-11)),mm=ms.map(x=>masseTot(d,x));
+  let ms=Array.from({length:12},(_,i)=>kAdd(k,i-11)),mm=ms.map(x=>masseTot(d,x));
+  {const i0=mm.findIndex((x,i)=>x.tot||caV(d,ms[i]));if(i0>0&&ms.length-i0>=3){ms=ms.slice(i0);mm=mm.slice(i0)}} // v32 : pas de colonnes vides au début
   const iSrc=I.src==="saisi"?"montant HT saisi"+(ib?" (banque : "+e0(ib)+" TTC)":""):I.src==="banque"?"HT = "+e0(ib)+" TTC payés ÷ 1,2 (relevé)":"rien de payé ce mois-ci";
   return `${periode(`<span class="sp"></span><button class="btn primary" data-act="bulPdf">📄 Importer des bulletins (PDF)</button><button class="btn" data-act="newBul">+ Bulletin à la main</button>`)}
   <input type="file" id="bulFile" accept="application/pdf,.pdf" multiple hidden>
@@ -909,7 +944,7 @@ function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(
     <div class="kpi"><span class="lbl">Total brut</span><span class="v">${e0(M.brut)}</span><span class="d">net à payer ${e0(M.net)}${M.primes||M.hsup?" · primes "+e0(M.primes)+" · h. sup. "+e0(M.hsup):""}</span></div>
     <div class="kpi"><span class="lbl">Charges patronales</span><span class="v">${e0(M.pat)}</span><span class="d">${M.brut?pct(M.pat/M.brut)+" du brut":"—"}</span></div>
     <div class="kpi"><span class="lbl">Intérim (HT)</span><input class="kpin" data-interim="${k}" inputmode="decimal" value="${f2(d.interim&&d.interim[k])}" placeholder="${ib?f2(Math.round(ib/TVA_INTERIM*100)/100):"HT à saisir"}"><span class="d">${esc(iSrc)}</span></div>
-    <div class="kpi"><span class="lbl">CA HT du mois</span><input class="kpin" id="caIn" data-ca="${k}" inputmode="decimal" value="${f2(ca)}" placeholder="à saisir"><span class="d">masse / CA : <b>${M.tot&&ca?pct(M.tot/ca):"—"}</b></span></div>
+    <div class="kpi"><span class="lbl">CA HT du mois</span><input class="kpin" id="caIn" data-ca="${k}" inputmode="decimal" value="${f2(d.ca[k])}" placeholder="${caI&&caI.src!=="saisi"?f2(caI.v):"à saisir"}"><span class="d">masse / CA : <b>${M.tot&&ca?pct(M.tot/ca):"—"}</b>${caI&&caI.src!=="saisi"?" · "+esc(caI.src):""}</span></div>
     <div class="kpi"><span class="lbl">Effectif</span><span class="v">${nA}</span><span class="d">en poste · ${B.length} bulletin${B.length>1?"s":""} ce mois</span></div>
   </div>
   <div class="toolbar" style="margin-top:16px"><div class="chips">${[["actifs","En poste",nA],["sortis","Sortis",all.length-nA],["tous","Tous",all.length]].map(([v,l,c])=>`<button class="chip" data-empf="${v}" aria-pressed="${S.empFilt===v}">${l}<span class="c">${c}</span></button>`).join("")}</div>
@@ -927,7 +962,7 @@ function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(
   </tbody></table></div>`:`<div class="empty-state">Aucun salarié ici.${dernierMois(d,"bul")&&!B.length?"<br>"+voirMois(dernierMois(d,"bul"),"Voir le dernier mois importé : "+kLbl(dernierMois(d,"bul")).toLowerCase()+" ›"):""}<br><small>Ajoutez-les avec « + Nouveau salarié », ou importez des bulletins de paie : les salariés sont créés automatiquement.</small></div>`}</div>
   ${M.cout?`<div class="panel" style="margin-top:16px"><div class="band">Décomposition du coût des salariés — ${MOIS[S.month]}</div>${(()=>{const cs=M.sal||Math.max(0,M.brut-M.net),aut=M.brut-M.net-cs;const parts=[["Net versé aux salariés",M.net,C1],["Charges salariales",cs,"#f5a524"],...(Math.abs(aut)>=1?[[aut>0?"Acomptes, impôt et autres retenues":"Remboursements (transport…)",Math.abs(aut),C3]]:[]),["Charges patronales",M.pat,C2]],T=parts.reduce((s,p)=>s+p[1],0)||1;
       return `<div class="stack">${parts.map(p=>`<i style="width:${(p[1]/T*100).toFixed(2)}%;background:${p[2]}" title="${esc(p[0])}"></i>`).join("")}</div><div class="leg">${parts.map(p=>`<span><i style="background:${p[2]}"></i>${esc(p[0])} : <b>${e0(p[1])}</b> (${pct(p[1]/T)})</span>`).join("")}</div>`})()}</div>`:""}
-  <div class="panel" style="margin-top:16px"><div class="band">Masse salariale sur 12 mois</div>${mm.some(x=>x.tot)?bars(ms.map(kShort),[{n:"Salariés",c:C2,v:mm.map(x=>x.cout)},{n:"Intérim",c:"#e39b2d",v:mm.map(x=>x.interim)},{n:"CA HT",c:C3,v:ms.map(x=>d.ca[x]||0)}],e0)+`<div class="scroll"><table><thead><tr><th class="l">Mois</th>${ms.map(x=>`<th>${kShort(x)}</th>`).join("")}</tr></thead><tbody><tr><td class="l">Salariés</td>${mm.map(x=>`<td>${x.n?e0(x.cout):"—"}</td>`).join("")}</tr><tr><td class="l">Intérim</td>${mm.map(x=>`<td>${x.interim?e0(x.interim):"—"}</td>`).join("")}</tr><tr class="tot"><td class="l">Total</td>${mm.map(x=>`<td>${x.tot?e0(x.tot):"—"}</td>`).join("")}</tr><tr><td class="l">CA HT</td>${ms.map(x=>`<td>${d.ca[x]?e0(d.ca[x]):"—"}</td>`).join("")}</tr><tr><td class="l">Masse / CA</td>${ms.map((x,i)=>`<td>${mm[i].tot&&d.ca[x]?pct(mm[i].tot/d.ca[x]):"—"}</td>`).join("")}</tr></tbody></table></div>`:`<div class="empty-state small">Le graphique apparaîtra avec les premiers bulletins.</div>`}</div>`}
+  <div class="panel" style="margin-top:16px"><div class="band">Masse salariale sur 12 mois</div>${mm.some(x=>x.tot)?bars(ms.map(kShort),[{n:"Salariés",c:C2,v:mm.map(x=>x.cout)},{n:"Intérim",c:"#e39b2d",v:mm.map(x=>x.interim)},{n:"CA HT",c:C3,v:ms.map(x=>caV(d,x)||0)}],e0)+`<div class="scroll"><table><thead><tr><th class="l">Mois</th>${ms.map(x=>`<th>${kShort(x)}</th>`).join("")}</tr></thead><tbody><tr><td class="l">Salariés</td>${mm.map(x=>`<td>${x.n?e0(x.cout):"—"}</td>`).join("")}</tr><tr><td class="l">Intérim</td>${mm.map(x=>`<td>${x.interim?e0(x.interim):"—"}</td>`).join("")}</tr><tr class="tot"><td class="l">Total</td>${mm.map(x=>`<td>${x.tot?e0(x.tot):"—"}</td>`).join("")}</tr><tr><td class="l">CA HT</td>${ms.map(x=>`<td>${caV(d,x)?e0(caV(d,x)):"—"}</td>`).join("")}</tr><tr><td class="l">Masse / CA</td>${ms.map((x,i)=>`<td>${mm[i].tot&&caV(d,x)?pct(mm[i].tot/caV(d,x)):"—"}</td>`).join("")}</tr></tbody></table></div>`:`<div class="empty-state small">Le graphique apparaîtra avec les premiers bulletins.</div>`}</div>`}
 function vEmpForm(){const e=S.editEmp,isNew=!e.id;const v=k=>esc(e[k]??"");
   return `<div class="panel" style="margin-bottom:16px"><div class="band">${isNew?"Nouveau salarié":"Modifier : "+esc(empNom(e))}</div>
   <form id="empForm" class="form">
@@ -1026,7 +1061,7 @@ function vAna(){const d=D(),k=curK(),k1=kAdd(k,-1),k2=kAdd(k,-2),pp=[parPole(d,k
   const signe=(p,v)=>p.id==="recet"?v:-v;
   return `${periode()}
   <div class="panel flush"><div class="band">Évolution par pôle</div>${rows.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${kShort(k2)}</th><th>${kShort(k1)}</th><th>${kShort(k)}</th><th>Écart vs ${MC[+k1.slice(5,7)-1]}</th><th>Évolution</th><th>vs moyenne 3 mois</th></tr></thead><tbody>
-    ${rows.map(r=>{const v=r.v.map(x=>signe(r.p,x)),m=signe(r.p,r.m3),up=r.p.id!=="recet";return `<tr><td class="l">${esc(r.p.nom)}</td><td>${e0(v[0])}</td><td>${e0(v[1])}</td><td><b>${e0(v[2])}</b></td><td>${v[2]-v[1]?(v[2]>v[1]?"+":"−")+e0(Math.abs(v[2]-v[1])):"—"}</td><td>${evoHtml(evo(v[2],v[1]),up)}</td><td>${evoHtml(evo(v[2],m),up)}</td></tr>`}).join("")}
+    ${rows.map(r=>{const v=r.v.map(x=>signe(r.p,x)),m=signe(r.p,r.m3),up=r.p.id!=="recet";return `<tr><td class="l">${esc(r.p.nom+(r.p.id==="interim"?" (TTC payé)":""))}</td><td>${e0(v[0])}</td><td>${e0(v[1])}</td><td><b>${e0(v[2])}</b></td><td>${v[2]-v[1]?(v[2]>v[1]?"+":"−")+e0(Math.abs(v[2]-v[1])):"—"}</td><td>${evoHtml(evo(v[2],v[1]),up)}</td><td>${evoHtml(evo(v[2],m),up)}</td></tr>`}).join("")}
   </tbody></table></div><p class="note" style="padding:0 14px 10px">Montants des dépenses en positif. ▲ rouge = dépense en hausse, ▼ vert = en baisse (l'inverse pour les recettes).</p>`:`<div class="empty-state">Importez des relevés (onglet BANQUE) pour voir l'analyse.</div>`}</div>
   <div class="grid two" style="margin-top:16px">
     <div class="panel"><div class="band">Nouvelles dépenses (jamais vues avant)</div>${nv.length?`<table><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td class="l small">${esc(poleNom(d,o.pole))}</td><td><b>${e2(-o.montant)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty-state small">Aucune.</div>`}</div>
@@ -1137,7 +1172,12 @@ function parseBulletin(items,dd){const L=lignes(items),T=L.map(l=>l.text).join("
     let n=RN.test(l.t[i].s)?l.t[i].s.replace(RN,""):"";for(let j=i+1;j<l.t.length&&n.split(" ").length<3&&l.t[j].x-(l.t[j-1].x+l.t[j-1].w)<12;j++)n+=" "+l.t[j].s;
     r.nomLu=n.replace(/\s+/g," ").trim().slice(0,60);if(r.nomLu)break}
   const NT=" "+nk(T)+" ";const E=emps(dd).filter(e=>e.nom&&NT.includes(" "+nk(e.nom)+" "));
-  if(E.length){const best=E.find(e=>e.prenom&&NT.includes(" "+nk(e.prenom)+" "))||E[0];r.emp=best.id}
+  { // v32 : nom ET prénom ; si le prénom lu ne correspond à aucun salarié de ce nom, on n'en prend pas un autre au hasard (LICATA Martine rangée chez LICATA Fabian)
+    const NL=r.nomLu?" "+nk(r.nomLu)+" ":"",pw=e=>nk(e.prenom||"").split(" ").filter(w=>w.length>=2);
+    const full=r.nomLu?emps(dd).find(e=>nk(empNom(e))===nk(r.nomLu)):null;
+    if(full)r.emp=full.id;
+    else if(E.length){const best=E.find(e=>pw(e).length&&(NL?pw(e).some(w=>NL.includes(" "+w+" ")):NT.includes(" "+nk(e.prenom)+" ")));
+      if(best)r.emp=best.id;else if(!NL||E.every(e=>!pw(e).length))r.emp=E[0].id}}
   r.trouve=["brut","net"].every(k=>r[k]!=null);return r}
 
 async function lireFichiers(files,kind){const out=[];
@@ -1149,7 +1189,7 @@ async function lireFichiers(files,kind){const out=[];
   return out}
 async function importRel(files){S.relImport={busy:files.length+" fichier(s)",files:[]};render();
   const R=await lireFichiers(files,"rel"),d=D(),seen=new Set(opsAll(d).map(o=>o.date+"|"+o.montant+"|"+nk(o.lib)));
-  for(const r of R)for(const o of r.ops){const key=o.date+"|"+o.montant+"|"+nk(o.lib);o.doublon=seen.has(key);seen.add(key);o.pole=classer(d,o.lib)}
+  for(const r of R)for(const o of r.ops){const key=o.date+"|"+o.montant+"|"+nk(o.lib);o.doublon=seen.has(key);seen.add(key);o.pole=classer(d,o.lib,o.montant)}
   S.relImport={files:R};render()}
 function saveRel(){const I=S.relImport;if(!I)return;let n=0,nc=0;const mag=S.store,ups=[];
   change(d=>{for(const f of I.files){const ops=f.ops.filter(o=>!o.doublon);if(!ops.length&&!f.soldeFin)continue;const rid=uid();if(f.buf)ups.push([rid,f.buf]);
@@ -1174,7 +1214,7 @@ function saveBul(){const I=S.bulImport;if(!I)return;const R=I.rows.filter(r=>r.o
    Le PC pilote (portable de la comptable : démarrage avec Windows + connexion automatique) lit ces dossiers au démarrage puis
    toutes les 15 min, même verrouillé ou en petite icône, et la synchronisation partage tout avec les autres postes.
    Chaque fichier n'est lu qu'une fois ; ce qui est déjà dans GESCOUNT est ignoré. */
-const LECT_V=5;
+const LECT_V=6;
 // v28 : protection contre le mauvais magasin : un relevé du compte de l'autre magasin, ou un bulletin de l'autre société, n'est jamais importé
 const MAG_ID={bredis:{compte:"21216561767",client:"31927",nom:/\bBREDIS\b/,nomF:/BREDIS/},clamart:{compte:"22210289798",client:"33207",nom:/CLAMART\s*DIST/,nomF:/CLAMART/}};
 function magDuDoc(pages,k){const T=pages.flat().map(x=>x.s).join(" "),D=T.replace(/[\s.\-]/g,""),U=T.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
@@ -1190,9 +1230,9 @@ function enregistrerReleve(f,magId,rel){const d=STORE[magId],seen=new Set(opsAll
   const deja=Object.entries(d.releves).find(([,x])=>x.fichier===f.fichier&&x.debut===f.debut&&x.fin===f.fin);
   if(!ops.length&&deja){if(deja[1].controle!==(f.controle||null)||(rel&&!deja[1].rel))change(x=>{const r=x.releves[deja[0]];r.controle=f.controle||null;r.ecart=f.ecart??null;if(rel&&!r.rel){r.rel=rel;r.dos="releves"}},magId);return 0}
   if(deja){change(x=>{const rid=deja[0],r=x.releves[rid];r.n=(r.n||0)+ops.length;r.controle=f.controle||null;r.ecart=f.ecart??null;if(rel&&!r.rel){r.rel=rel;r.dos="releves"} // v12 : relevé relu (opérations qui manquaient)
-      for(const o of ops)x.ops[uid()]={date:o.date,lib:o.lib,montant:o.montant,pole:classer(x,o.lib),tiers:tiersOp(o),releve:rid,n:o.n}},magId);return ops.length}
+      for(const o of ops)x.ops[uid()]={date:o.date,lib:o.lib,montant:o.montant,pole:classer(x,o.lib,o.montant),tiers:tiersOp(o),releve:rid,n:o.n}},magId);return ops.length}
   change(x=>{const rid=uid();x.releves[rid]={fichier:f.fichier,debut:f.debut,fin:f.fin,soldeDebut:f.soldeDebut,soldeFin:f.soldeFin,controle:f.controle||null,ecart:f.ecart??null,n:ops.length,importeLe:todayISO(),auto:true,...(rel?{rel,dos:"releves"}:{})};
-    for(const o of ops)x.ops[uid()]={date:o.date,lib:o.lib,montant:o.montant,pole:classer(x,o.lib),tiers:tiersOp(o),releve:rid,n:o.n}},magId);
+    for(const o of ops)x.ops[uid()]={date:o.date,lib:o.lib,montant:o.montant,pole:classer(x,o.lib,o.montant),tiers:tiersOp(o),releve:rid,n:o.n}},magId);
   return ops.length}
 // Bulletins : salarié reconnu par son nom (sinon créé), mois lu sur la page ; un bulletin déjà présent (même salarié, même mois) n'est pas remplacé,
 // sauf par un bulletin corrigé (v13) : « … BS V2.pdf » (version lue dans le nom du fichier, 1 par défaut) remplace une version plus petite, jamais l'inverse.
@@ -1203,9 +1243,14 @@ function enregistrerBulletins(rows,magId,fichier){const d=STORE[magId],out={n:0,
       if(!emp&&r.nomLu){const key=nk(r.nomLu);emp=crees[key]||Object.entries(x.employes).find(([,e])=>nk(empNom(e))===key)?.[0];
         if(!emp){const w=r.nomLu.split(" ");emp=crees[key]=uid();x.employes[emp]={nom:(w[0]||"").toUpperCase(),prenom:w.slice(1).join(" "),contrat:/APPRENTI/i.test(r.poste||"")?"Apprentissage":"CDI",actif:true,...(r.poste?{poste:r.poste}:{}),...(r.entree?{entree:r.entree}:{})};out.crees++}}
       if(!emp){out.aVoir++;continue}
+      const src=fichier+(r.pages>1?" p."+r.page:"");
+      const mal=Object.entries(x.bulletins).find(([,b])=>b.source===src&&b.mois===r.mois&&b.emp!==emp); // v32 : cette page avait été rangée chez un autre salarié
+      if(mal){delete x.bulletins[mal[0]];out.reaff=(out.reaff||0)+1}
       const old=Object.entries(x.bulletins).find(([,b])=>b.emp===emp&&b.mois===r.mois);
-      if(old&&(old[1].ver||1)>=ver){out.deja++;continue}
-      const b={emp,mois:r.mois,source:fichier+(r.pages>1?" p."+r.page:""),auto:true,...(ver>1?{ver}:{})};BUL_F.forEach(([k])=>{if(r[k]!=null&&r[k]!=="")b[k]=r[k]});
+      {const e=x.employes[emp],lb=Object.values(x.bulletins).filter(b=>b.emp===emp).map(b=>b.mois).sort().pop();
+        if(e&&(!lb||r.mois>=lb)){if(r.poste&&e.poste!==r.poste)e.poste=r.poste;if(r.entree&&!e.entree)e.entree=r.entree}} // v32 : poste du dernier bulletin
+      if(old&&(old[1].ver||1)>=ver&&!(old[1].source===src&&BUL_F.some(([k])=>r[k]!=null&&r[k]!==""&&old[1][k]!==r[k]))){out.deja++;continue}
+      const b={emp,mois:r.mois,source:src,auto:true,...(ver>1?{ver}:{})};BUL_F.forEach(([k])=>{if(r[k]!=null&&r[k]!=="")b[k]=r[k]});
       if(old){x.bulletins[old[0]]=b;out.corr++}else x.bulletins[uid()]=b;out.n++}},magId);
   return out}
 async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;const D0=DOS[k];if(D0.busy){D0.again=true;return} // une lecture est en cours : on relira juste après
@@ -1216,6 +1261,13 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     if(L.err){D0.msg=L.err==="absent"?"⚠️ Dossier introuvable : "+L.root+" (cloud pas encore synchronisé ?)":"Dossier non choisi";return}
     const vus=dosVus(k),J=dosJournal();let nf=0,nb=0,nlu=0,nrej=0,nj=0,nautre=0;const lot=[];if(k==="justificatifs")try{dedupJustifs(P.magasin)}catch(e){console.error(e)} // v29
     if(k==="bulletins")for(const key of Object.keys(vus))if(bulVer(key.split("|")[0].split("/").pop())>1&&!/\(version\)|reprise/.test(vus[key]))vus[key]="reprise"; // v13 : bulletins « V2 » lus avant la correction
+    let bulRep=false;
+    if(k==="releves"&&!rawLoad("gescount-classe-v32-"+P.magasin)){let n=0;change(x=>{for(const o of Object.values(x.ops))if(!o.pole){const pl=classer(x,o.lib,o.montant);if(pl){o.pole=pl;n++}}},P.magasin);rawSave("gescount-classe-v32-"+P.magasin,"1");if(n)toast(n+" opération(s) bancaire(s) classée(s) automatiquement")} // v32
+    if(k==="justificatifs"&&!rawLoad("gescount-just-v32-"+P.magasin)){const R=new Set(Object.values(STORE[P.magasin].justifs||{}).filter(j=>j.t==="fac"&&/-12-31$/.test(j.date||"")&&j.rel).map(j=>j.rel));
+      for(const key of Object.keys(vus))if(R.has(key.split("|")[0]))vus[key]="reprise";rawSave("gescount-just-v32-"+P.magasin,"1")} // v32 : Casio « MAINT 2026 » daté du 31/12 (date de fin de contrat)
+    if(k==="bulletins"){const fl="gescount-bul-v32-"+P.magasin;const srcs=new Set(Object.values(STORE[P.magasin].bulletins||{}).map(b=>String(b.source||"").replace(/ p\.\d+$/,"")));
+      const tout=!rawLoad(fl);for(const key of Object.keys(vus))if(/^importé le/.test(vus[key])&&(tout||!srcs.has(key.split("|")[0].split("/").pop()))){vus[key]="reprise";bulRep=true}
+      if(tout)rawSave(fl,"1")} // v32 : tous les bulletins relus une fois (salariés de même nom mélangés) ; ensuite, un fichier dont les bulletins ont disparu est relu
     if(k==="releves"&&!rawLoad("gescount-releves-v20")){for(const key of Object.keys(vus))if(/^importé le/.test(vus[key]))vus[key]="reprise";rawSave("gescount-releves-v20","1")} // v20 : tout relire une fois après le nettoyage des faux relevés
     if(k==="releves"){const bad=new Set(Object.values(STORE[P.magasin].releves).filter(r=>r.auto&&r.controle==="ecart").map(r=>r.fichier)); // v12 : relevés avec un écart relus une fois (lecture corrigée)
       for(const key of Object.keys(vus))if(/^importé le/.test(vus[key])&&!/reprise/.test(vus[key])&&bad.has(key.split("|")[0].split("/").pop()))vus[key]="reprise";
@@ -1225,7 +1277,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
       if(sans.length)change(x=>{for(const [id,r] of sans)if(x.releves[id]){x.releves[id].rel=parNom[r.fichier];x.releves[id].dos="releves"}},P.magasin)}
     const flush=()=>{if(lot.length){nj+=enregistrerJustifs(lot.splice(0),P.magasin)}try{rawSave("gescount-"+k+"-vus",JSON.stringify(vus))}catch(e){}};
     const justif=(pages,nom,rel,key)=>{const j=parseJustif(pages,nom,rel);if(!j)return false;if(P.depuis&&j.date&&j.date.slice(0,7)<P.depuis){vus[key]="avant "+P.depuis+"#"+LECT_V;return true}
-      lot.push({j,dos:k,rel});vus[key]=j.t==="fac"&&!j.statut?"non lu#"+LECT_V:"importé (justificatif) le "+todayISO();if(lot.length>=25)flush();return true}; // v22 : un document non lu sera relu quand la lecture s'améliore (LECT_V)
+      if(vus[key]==="reprise")j.relu=true;lot.push({j,dos:k,rel});vus[key]=j.t==="fac"&&!j.statut?"non lu#"+LECT_V:"importé (justificatif) le "+todayISO();if(lot.length>=25)flush();return true}; // v22 : un document non lu sera relu quand la lecture s'améliore (LECT_V)
     for(const fl of L.files.sort((a,b)=>a.rel<b.rel?-1:1)){const key=fl.rel+"|"+fl.size+"|"+fl.mtime,rep12=vus[key]==="reprise";if(vus[key]&&!rep12)continue;
       const nom=fl.rel.split("/").pop();nlu++;D0.msg="Lecture… "+nlu+" fichier(s)";if(S.modal&&nlu%5===0)renderModal();if(nlu%50===0)flush();
       if(k==="justificatifs"&&(!/\.pdf$/i.test(nom)||fl.size>30000000)){vus[key]="pas un justificatif#"+LECT_V;continue}
@@ -1249,6 +1301,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
       catch(e){console.error(e);vus[key]="illisible#"+LECT_V}}
     if((dosReg(k)||{}).magasin!==P.magasin){D0.again=true;return}
     flush();
+    if(bulRep)try{nettoyerSalaries(P.magasin)}catch(e){console.error(e)}
     try{rawSave("gescount-"+k+"-vus",JSON.stringify(vus));rawSave("gescount-dossiers-journal",JSON.stringify(J.slice(0,60)))}catch(e){}
     {const cur=new Set(L.files.map(fl=>fl.rel+"|"+fl.size+"|"+fl.mtime));for(const key of Object.keys(vus))if(!cur.has(key))delete vus[key];try{rawSave("gescount-"+k+"-vus",JSON.stringify(vus))}catch(e){}} // v29 : on ne compte que les fichiers du dossier actuel
     nrej=Object.values(vus).filter(v=>!/^importé/.test(v)).length;const nimp=Object.values(vus).filter(v=>/^importé le/.test(v)).length,njus=Object.values(vus).filter(v=>/^importé \(justificatif/.test(v)).length;
@@ -1322,6 +1375,7 @@ const okDate=iso=>iso&&iso>="2015-01-01"&&iso<="2035-12-31";
 function lireNom(nom){const n=String(nom||"").replace(/\.pdf$/i,"").replace(/ - Copie( \(\d+\))?$/i,"");const r={};
   const mm=n.match(/(?<![\d.,])(-\s?)?(\d{1,3}(?: \d{3})+,\d{1,2}|\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR|euros?)(?![a-z])/i);
   if(mm){r.ttc=parseFloat(mm[2].replace(/\s/g,"").replace(",","."))*(mm[1]?-1:1);if(isNaN(r.ttc))delete r.ttc}
+  if(r.ttc==null){const m3=n.trim().match(/^(-\s?)?(\d{1,3}(?:[ .\u00a0]\d{3})+|\d+)[.,](\d{2})$/);if(m3)r.ttc=parseFloat(m3[2].replace(/[ .\u00a0]/g,"")+"."+m3[3])*(m3[1]?-1:1)} // v32 : nom = montant seul (« 17 095.00 »)
   if(r.ttc==null){const m2=n.match(/(?<![\d.])\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}\s+(-?\d+[.,]\d{2})(?![\d])/);if(m2)r.ttc=parseFloat(m2[1].replace(",","."))} // « elis 30.04.26 54.70 eche 30.05 » (sans €)
   const md=n.match(/(?<![\d.])(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2}|\d{4})(?![\d])/);
   if(md&&+md[2]>=1&&+md[2]<=12&&+md[1]>=1&&+md[1]<=31)r.date=y4(md[3])+"-"+pad(md[2])+"-"+pad(md[1]);
@@ -1483,7 +1537,7 @@ function lire(LL,rel){
   const r={t:"facture",four,fid,cat,fichier:nom,num:null,date:null,ech:null,ht:null,tva:null,ttc:null,src:"pdf",statut:null,note:""};
   if(!L.length||T.replace(/\s/g,"").length<40){ // scan : nom du fichier
     if(N.ttc!=null){Object.assign(r,{date:N.date||null,ech:N.ech||null,ttc:N.ttc,src:"nom",statut:"nom"});if(r.ttc<0){r.t="avoir"}return r}
-    return {...r,statut:null,note:"scan sans montant dans le nom"}}
+    return {...r,statut:null,note:"scan sans montant dans le nom (ajoutez le montant au nom du fichier, ex. « 1 234,56 € »)"}}
   if(/VALANT QUITTANCE|VAUT QUITTANCE/.test(T)&&/A L.ORDRE DE\s*:?\s*S\.?A\.?R\.?L\.?\s*CLAMART DISTRIBUTION|A L.ORDRE DE\s*:?\s*S\.?A\.?R\.?L\.?\s*BREDIS/.test(T)){ // v27 : quittance de loyer émise par le magasin (sous-location DAMA) = recette
     const v=re=>{const x=apres(L,re,"m")[0];return x?r2(Math.abs(x.v)):null};const tot=v(/TOTAL\s*ECHEANCE/),lo=v(/LOYER\s*PRINCIPAL/),ch=v(/^CHARGES/),tv=v(/^TVA\s*\d+\s*%/);
     Object.assign(r,{cat:"recettes",ttc:tot,ht:lo!=null?r2(lo+(ch||0)):null,tva:tv,date:N.date||(apres(L,/CLAMART LE|BREDIS LE|LE\s/,"d")[0]||{}).v||null,note:"quittance de loyer émise (sous-location)"});
@@ -1513,7 +1567,8 @@ function lire(LL,rel){
   r.ttc=ttc;r.ht=ht;r.tva=tva;
   if(r.ttc!=null&&(r.t==="avoir"||(N.ttc!=null&&N.ttc<0)||cT.some(x=>x.v<0&&Math.abs(Math.abs(x.v)-r.ttc)<0.01))){r.t="avoir"}
   // dates et numéro
-  const dl=apres(L,E.date,"d").map(x=>x.v).filter(okDate);const dDoc=dl[0]||null;
+  const fdu=T.match(/FACTURE\s*N\S*\s*:?\s*[A-Z0-9-]+[\s\S]{0,60}?\bDU\s+(\d\d)\/(\d\d)\/(\d{4})/);
+  const dl=apres(L,E.date,"d").filter(x=>!/DATE\s*DE\s*(FIN|DEBUT)|FIN\s*DE\s*CONTRAT/.test(up((L[x.i]||{}).text||""))).map(x=>x.v).filter(okDate);const dDoc=(fdu&&okDate(fdu[3]+"-"+fdu[2]+"-"+fdu[1])?fdu[3]+"-"+fdu[2]+"-"+fdu[1]:null)||dl[0]||null; // v32
   r.date=N.date&&!(dDoc&&dDoc.slice(5)===N.date.slice(5)&&dDoc.slice(0,4)!==N.date.slice(0,4))?N.date:(dDoc||N.date||(dates(T.slice(0,3000)).map(x=>x.iso).find(okDate))||null); // nom du fichier d'abord ; année corrigée par le PDF (même jour et mois)
   if(!r.date){const MO="JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE".split("|");const re=new RegExp("(?:PERIODE\\s*:?\\s*)?("+MO.join("|")+")\\s+(20\\d\\d)");
     const m=T.replace(/(\d)\s+(?=\d)/g,"$1").match(new RegExp("PERIODE\\s*:?\\s*("+MO.join("|")+")\\s+(20\\d\\d)"))||up(nom).match(re);if(m){const mo=MO.indexOf(m[1])+1;r.date=m[2]+"-"+pad(mo)+"-"+pad(new Date(+m[2],mo,0).getDate())}} // v27 : facture mensuelle sans date (Poly Presta : « PERIODE : JUIN 2026 ») = dernier jour du mois
@@ -1674,6 +1729,11 @@ function intrus(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magI
     return oB.has(nk(empNom(e)))&&!Object.values(d.conges||{}).some(c=>c.emp===k)});  // aucun bulletin ici (déjà retirés), payé dans l'autre magasin, aucun congé ici
   const emp=empE.map(([,e])=>empNom(e)),empIds=empE.map(([k])=>k); // v31 : salariés venus seulement avec les bulletins de l'autre magasin (et présents dans l'autre magasin)
   return {autre:o,rel,ops,just,bul,emp,empIds,n:rel.length+just.length+bul.length+empIds.length}}
+// v32 : après la relecture des bulletins, salarié resté sans aucun bulletin ni congé dans ce magasin et présent dans l'autre magasin (ex. BENSALEM Dounya de CLAMART) : retiré
+function nettoyerSalaries(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magId),od=STORE[o]||{};if(!d)return 0;
+  const oN=new Set(Object.values(od.employes||{}).map(e=>nk(empNom(e))));
+  const ids=Object.entries(d.employes||{}).filter(([k,e])=>oN.has(nk(empNom(e)))&&!Object.values(d.bulletins||{}).some(b=>b.emp===k)&&!Object.values(d.conges||{}).some(c=>c.emp===k)&&!e.manuel).map(([k])=>k);
+  if(ids.length)change(z=>{for(const id of ids)delete z.employes[id]},magId);return ids.length}
 function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=new Set(x.rel);
   const E=new Set(x.empIds);
   change(z=>{for(const k of x.rel)delete z.releves[k];for(const k of x.ops)delete z.ops[k];for(const k of x.just)delete z.justifs[k];for(const k of x.bul)delete z.bulletins[k];
@@ -1681,7 +1741,7 @@ function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=n
   toast(x.rel.length+" relevé(s), "+x.just.length+" justificatif(s), "+x.bul.length+" bulletin(s) et "+E.size+" salarié(s) de "+storeNom(x.autre)+" retirés de "+storeNom(magId))}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
   for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
-  if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((!v.statut&&v.rel===y.j.rel)||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
+  if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((v.rel===y.j.rel&&(!v.statut||y.j.relu))||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
       z.justifs[y.id]=y.j;n++}},magId);return n}
 
 /* ---- Supabase Storage (PDF chiffrés) ---- */
@@ -1816,7 +1876,7 @@ function vRel(){const y=S.year,nowK=mk(new Date().getFullYear(),new Date().getMo
    avec le paiement bancaire retrouvé. « Non lus » = documents que les règles ne savent pas (encore) lire : à envoyer à Claude. */
 const DOC_CAT={marchandises:"Marchandises",prestataires:"Prestataires",energie:"Énergie",telecom:"Téléphone / internet",loyer:"Loyer et charges",interim:"Intérim",assurances:"Assurances",vehicules:"Véhicules",taxes:"Taxes",recettes:"Recettes",fournitures:"Fournitures",cotisations:"Cotisations",banque:"Banque",divers:"Divers"};
 // un document non lu d'un fournisseur dont au moins 3 autres documents se lisent bien : son format a sans doute changé (à signaler)
-function formatChange(d,j){if(j.t!=="fac"||j.statut||!j.fid||/^x:/.test(j.fid))return false;let n=0;for(const x of Object.values(d.justifs||{}))if(x.t==="fac"&&x.fid===j.fid&&x.statut==="ok"&&++n>=3)return true;return false}
+function formatChange(d,j){if(j.t!=="fac"||j.statut||!j.fid||/^x:/.test(j.fid)||/^scan/.test(j.note||""))return false; /* v32 : un scan sans montant dans le nom n'est pas un changement de format */let n=0;for(const x of Object.values(d.justifs||{}))if(x.t==="fac"&&x.fid===j.fid&&x.statut==="ok"&&++n>=3)return true;return false}
 // v24 : DOCUMENTS — filtres complets (type, paiement, fournisseur, catégorie, mois, montant, échéance, lecture), tri par colonne, regroupement
 const DOC_TY={fac:"Facture",avoir:"Avoir",rlc:"Relevé DIAPAR (RLC)",lcr:"Avis LCR",cyber:"Virement Cyber+"};
 const DOC_MO={cb:"Carte (CB)",prlv:"Prélèvement",lcr:"LCR",vir:"Virement",chq:"Chèque",autre:"Autre paiement",nt:"Paiement non trouvé",np:"Sans paiement"};
@@ -2161,8 +2221,8 @@ document.addEventListener("click",async e=>{
     case "relSave":saveRel();break;
     case "togRegles":S.showRegles=!S.showRegles;render();break;
     case "addPole":{const v=$("#newPole").value.trim();if(!v)return;const id="p"+uid();change(x=>{x.poles[id]={nom:v,ordre:Object.keys(x.poles).length}});break}
-    case "addRegle":{const m=nk($("#newMotif").value),p=$("#newMotifPole").value;if(!m||!p)return;change(x=>{x.regles[uid()]={motif:m,pole:p};for(const o of Object.values(x.ops))if(!o.pole)o.pole=classer(x,o.lib)});toast("Règle ajoutée");break}
-    case "reclasser":{let n=0;change(x=>{for(const o of Object.values(x.ops))if(!o.pole){o.pole=classer(x,o.lib);if(o.pole)n++}});toast(n+" opération(s) classée(s)");break}
+    case "addRegle":{const m=nk($("#newMotif").value),p=$("#newMotifPole").value;if(!m||!p)return;change(x=>{x.regles[uid()]={motif:m,pole:p};for(const o of Object.values(x.ops))if(!o.pole)o.pole=classer(x,o.lib,o.montant)});toast("Règle ajoutée");break}
+    case "reclasser":{let n=0;change(x=>{for(const o of Object.values(x.ops))if(!o.pole){o.pole=classer(x,o.lib,o.montant);if(o.pole)n++}});toast(n+" opération(s) classée(s)");break}
   }
 });
 document.addEventListener("change",e=>{const t=e.target,ds=t.dataset;
