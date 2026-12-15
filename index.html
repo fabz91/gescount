@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="32">
+<meta name="gc-version" content="33">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=32,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=33,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -890,13 +890,17 @@ const GMCA={c:{},t:{},busy:{}};
 async function gmGet(path){const c=cfg();if(!c||!AUTH.token)return null;try{const r=await fetch(c.url+"/rest/v1/"+path,{headers:{apikey:c.key,Authorization:"Bearer "+AUTH.token}});return r.ok?await r.json():null}catch(e){return null}}
 async function chargerCaGesmar(mag){if(GMCA.busy[mag]||(GMCA.t[mag]&&Date.now()-GMCA.t[mag]<600000))return;GMCA.busy[mag]=true;
   try{const out={},a=await gmGet("gesmar?id=eq."+encodeURIComponent(mag)+"&select=data"),docs=a&&a[0]&&a[0].data&&a[0].data.docs||{};
-    for(const [key,v] of Object.entries(docs)){const m=new RegExp("^magasins/"+mag+"/mois/(\\d{4}-\\d{2})$").exec(key);if(!m||!v)continue;
+    for(const [key,v] of Object.entries(docs)){const m=/^magasins\/[^/]+\/mois\/(\d{4}-\d{2})$/.exec(key);if(!m||!v||key.split("/")[1]!==mag)continue;
       const ttc=Object.values(v.jours||{}).reduce((s,j)=>s+(+j.ca||0),0),ht=+v.caHTmois||0;if(ht>0)out[m[1]]={v:ht,src:"GESMAR (CA HT du mois)",ttc};else if(ttc>0)out[m[1]]={ttc}}
-    const y0=(new Date().getFullYear()-1)+"-01-01",V=await gmGet("gesmar_ventes?magasin=eq."+encodeURIComponent(mag)+"&jour=gte."+y0+"&select=jour,ca:data->ca,tva:data->tva&limit=1000")||[],P={};
-    for(const x of V){const k=String(x.jour).slice(0,7),t=Array.isArray(x.tva)?x.tva.reduce((s,r)=>s+(+r[2]||0),0):0;const q=P[k]=P[k]||{ca:0,tva:0,n:0};q.ca+=+x.ca||0;q.tva+=t;q.n++}
+    // ventes de la caisse (les deux magasins) : HT = TTC − TVA ; la part HT sert aussi à convertir le CA TTC de la saisie GESMAR
+    const y0=(new Date().getFullYear()-1)+"-01-01",V=await gmGet("gesmar_ventes?jour=gte."+y0+"&select=magasin,jour,ca:data->ca,tva:data->tva&limit=3000")||[],P={};let sCa=0,sTva=0;
+    for(const x of V){if(!/^(bredis|clamart)$/.test(x.magasin))continue;const t=Array.isArray(x.tva)?x.tva.reduce((s,r)=>s+(+r[2]||0),0):0;if(!(+x.ca>0)||!(t>0))continue;sCa+=+x.ca;sTva+=t;
+      if(x.magasin!==mag)continue;const k=String(x.jour).slice(0,7),q=P[k]=P[k]||{ca:0,tva:0,n:0};q.ca+=+x.ca;q.tva+=t;q.n++}
+    const part=sCa>0?(sCa-sTva)/sCa:null;
     for(const [k,q] of Object.entries(P)){const o=out[k]=out[k]||{};if(o.v)continue;const jm=new Date(+k.slice(0,4),+k.slice(5,7),0).getDate();
-      if(q.n>=jm-3&&q.ca>q.tva&&q.tva>0){o.v=Math.round((q.ca-q.tva)*100)/100;o.src="caisse ("+q.n+" j, TTC − TVA)"}}
-    GMCA.c[mag]=out;GMCA.t[mag]=Date.now();uiSchedule()}
+      if(q.n>=jm-3){o.v=Math.round((q.ca-q.tva)*100)/100;o.src="caisse ("+q.n+" j, TTC − TVA)"}}
+    for(const o of Object.values(out))if(!o.v&&o.ttc&&part){o.v=Math.round(o.ttc*part*100)/100;o.src="GESMAR : CA TTC "+Math.round(o.ttc).toLocaleString("fr-FR")+" € × "+(part*100).toFixed(1).replace(".",",")+" % HT"}
+    GMCA.c[mag]=out;GMCA.t[mag]=Date.now();GMCA.info={docs:Object.keys(docs).length,ventes:V.length};uiSchedule()}
   catch(e){console.error(e)}finally{GMCA.busy[mag]=false}}
 // CA HT du mois : montant tapé dans SALARIÉS, sinon GESMAR
 function caInfo(d,k,mag){if(d.ca&&d.ca[k]!=null&&d.ca[k]!=="")return{v:+d.ca[k],src:"saisi"};const g=(GMCA.c[mag||S.store]||{})[k];return g&&g.v?{v:g.v,src:g.src}:null}
