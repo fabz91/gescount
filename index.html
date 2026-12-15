@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="28">
+<meta name="gc-version" content="29">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -547,7 +547,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=28,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=29,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1213,7 +1213,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
   D0.busy=true;D0.msg="Lecture du dossier…";if(S.modal)renderModal();
   try{const L=await window.api.dossierLister(k);
     if(L.err){D0.msg=L.err==="absent"?"⚠️ Dossier introuvable : "+L.root+" (cloud pas encore synchronisé ?)":"Dossier non choisi";return}
-    const vus=dosVus(k),J=dosJournal();let nf=0,nb=0,nlu=0,nrej=0,nj=0,nautre=0;const lot=[];
+    const vus=dosVus(k),J=dosJournal();let nf=0,nb=0,nlu=0,nrej=0,nj=0,nautre=0;const lot=[];if(k==="justificatifs")try{dedupJustifs(P.magasin)}catch(e){console.error(e)} // v29
     if(k==="bulletins")for(const key of Object.keys(vus))if(bulVer(key.split("|")[0].split("/").pop())>1&&!/\(version\)|reprise/.test(vus[key]))vus[key]="reprise"; // v13 : bulletins « V2 » lus avant la correction
     if(k==="releves"&&!rawLoad("gescount-releves-v20")){for(const key of Object.keys(vus))if(/^importé le/.test(vus[key]))vus[key]="reprise";rawSave("gescount-releves-v20","1")} // v20 : tout relire une fois après le nettoyage des faux relevés
     if(k==="releves"){const bad=new Set(Object.values(STORE[P.magasin].releves).filter(r=>r.auto&&r.controle==="ecart").map(r=>r.fichier)); // v12 : relevés avec un écart relus une fois (lecture corrigée)
@@ -1249,6 +1249,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     if((dosReg(k)||{}).magasin!==P.magasin){D0.again=true;return}
     flush();
     try{rawSave("gescount-"+k+"-vus",JSON.stringify(vus));rawSave("gescount-dossiers-journal",JSON.stringify(J.slice(0,60)))}catch(e){}
+    {const cur=new Set(L.files.map(fl=>fl.rel+"|"+fl.size+"|"+fl.mtime));for(const key of Object.keys(vus))if(!cur.has(key))delete vus[key];try{rawSave("gescount-"+k+"-vus",JSON.stringify(vus))}catch(e){}} // v29 : on ne compte que les fichiers du dossier actuel
     nrej=Object.values(vus).filter(v=>!/^importé/.test(v)).length;const nimp=Object.values(vus).filter(v=>/^importé le/.test(v)).length,njus=Object.values(vus).filter(v=>/^importé \(justificatif/.test(v)).length;
     D0.last=new Date();D0.stat={fichiers:L.files.length,imp:nimp,just:njus,rej:nrej};
     D0.msg=nf||nj?"✓ "+[nf?nb+" "+(k==="releves"?"opération(s)":"bulletin(s)"):"",nj?nj+" justificatif(s)":""].filter(Boolean).join(", ")+" ajouté(s)":(L.files.length?"✓ Rien de nouveau":"⚠️ Aucun PDF dans ce dossier");
@@ -1647,9 +1648,16 @@ function parseJustif(pages,nom,rel){
   return {t:"fac",nat:x.t,four:x.four,fid:x.fid,cat:x.cat,num:x.num,date:x.date,ech:x.ech,ht:x.ht,tva:x.tva,ttc:x.ttc,montant:x.ttc,src:x.src,statut:x.statut,note:x.note,fichier:nom,...(x.rayon?{rayon:x.rayon}:{})}}
 function justifCle(j){if(j.t==="fac")return["fac",j.fid,j.nat,j.num||"",j.date||"",j.ttc??"",j.statut?"":String(j.fichier||"").replace(/ - Copie( \(\d+\))?(?=\.pdf$)/i,"")].join("|");return j.t==="cyber"?["cyber",j.date,j.montant,nk(j.benef),nk(j.motif)].join("|"):j.t==="diapar"?["diapar",j.rlc,j.montant].join("|"):["lcr",j.date,j.montant,(j.rlcs||[]).join(",")||j.effets.map(e=>e.ref).join(",")].join("|")}
 // enregistre un lot de pièces (une seule modification) ; renvoie le nombre de nouvelles
+// v29 : même PDF lu depuis deux dossiers différents (ex. tout le OneDrive puis Documents › 2026) = un seul document
+const memeFichier=(a,b)=>!!a&&!!b&&(a===b||a.endsWith("/"+b)||b.endsWith("/"+a));
+function dedupJustifs(magId){const d=STORE[magId];if(!d||!d.justifs)return 0;const G={};
+  for(const [k,v] of Object.entries(d.justifs))if(v.t==="fac"&&v.rel){const b=v.rel.split("/").pop();(G[b]=G[b]||[]).push([k,v.rel])}
+  const del=new Set();for(const g of Object.values(G)){if(g.length<2)continue;g.sort((a,b)=>a[1].length-b[1].length); // on garde le chemin le plus court (dossier actuel, plus précis)
+    for(let i=0;i<g.length;i++)if(!del.has(g[i][0]))for(let j=i+1;j<g.length;j++)if(!del.has(g[j][0])&&g[i][1]!==g[j][1]&&memeFichier(g[i][1],g[j][1]))del.add(g[j][0])}
+  if(del.size)change(z=>{for(const k of del)delete z.justifs[k]},magId);return del.size}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
   for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
-  if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&!v.statut&&v.rel===y.j.rel&&k!==y.id)delete z.justifs[k]; // v22 : relu après amélioration
+  if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((!v.statut&&v.rel===y.j.rel)||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
       z.justifs[y.id]=y.j;n++}},magId);return n}
 
 /* ---- Supabase Storage (PDF chiffrés) ---- */
@@ -1712,6 +1720,12 @@ async function gdSync(){if(!PC||!window.api.dossierLire||!AUTH.token||GD.busy)re
         lot.push({id:m.id+":"+id,mag:m.id,kind:"doc",data:gdData(j),pdf,updated_at:new Date().toISOString()});marq[id]=[sig,pdf];n++;
         if(lot.length>=50){await gdReq(GD_T+"?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(lot.splice(0))});const M=Object.assign({},marq);for(const k in marq)delete marq[k];change(z=>{for(const [k,[s,p]] of Object.entries(M))if(z.justifs[k]){z.justifs[k].gd=s;z.justifs[k].gdp=p}},m.id)}}
       if(lot.length){await gdReq(GD_T+"?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(lot)});change(z=>{for(const [k,[s,p]] of Object.entries(marq))if(z.justifs[k]){z.justifs[k].gd=s;z.justifs[k].gdp=p}},m.id)}}
+    // v29 : documents retirés de GESCOUNT (doublons, relus) → retirés aussi de la table commune
+    if(n<400)for(const m of MAGS){const loc=STORE[m.id].justifs||{},nloc=Object.keys(loc).length;if(!nloc)continue;const rem=[];
+      for(let o=0;;o+=1000){const r=await gdReq(GD_T+"?kind=eq.doc&mag=eq."+m.id+"&select=id,pdf&order=id",{headers:{Range:o+"-"+(o+999),"Range-Unit":"items"}})||[];rem.push(...r);if(r.length<1000)break}
+      const vieux=rem.filter(r=>!loc[r.id.slice(m.id.length+1)]);if(!vieux.length||vieux.length>rem.length*0.6)continue; // sécurité : jamais de grand ménage si les données locales semblent incomplètes
+      for(let i=0;i<vieux.length;i+=40){const b=vieux.slice(i,i+40);await gdReq(GD_T+"?id=in.("+b.map(r=>'"'+r.id.replace(/"/g,"")+'"').join(",")+")",{method:"DELETE"});
+        const pdfs=b.map(r=>r.pdf).filter(Boolean);if(pdfs.length)try{const c=cfg();await fetch(c.url+"/storage/v1/object/"+GD_B,{method:"DELETE",headers:{apikey:c.key,Authorization:"Bearer "+AUTH.token,"Content-Type":"application/json"},body:JSON.stringify({prefixes:pdfs})})}catch(_){}}}
     const tot=MAGS.reduce((s,m)=>s+Object.values(STORE[m.id].justifs||{}).filter(j=>j.gd).length,0);
     GD.ko=false;GD.msg="🌐 Table commune : "+tot+" document(s) partagé(s) avec les autres logiciels"+(n?" (+"+n+")":"")}
   catch(e){console.error(e);GD.ko=true;GD.msg="⚠️ "+(e.message||e)}
