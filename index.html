@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="36">
+<meta name="gc-version" content="37">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -548,7 +548,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=36,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=37,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -684,9 +684,9 @@ async function unlock(email,pw){email=String(email||"").trim().toLowerCase();
 
 /* ---------- verrouillage ---------- */
 let lastAct=Date.now();
-const lockMin=()=>5; // verrouillage automatique : 5 minutes sans activité (décision du 02/11)
+const lockMin=()=>{let v=null;try{v=localStorage.getItem(LSP+"verrou")}catch(_){}const n=v==null||v===""?5:+v;return isFinite(n)&&n>=0?n:5}; // verrouillage automatique : 5 min par défaut (décision du 02/11) ; v37 : réglable par PC dans Réglages, 0 = jamais
 ["mousemove","mousedown","keydown","wheel","touchstart","scroll"].forEach(ev=>document.addEventListener(ev,()=>{lastAct=Date.now()},{passive:true,capture:true}));
-setInterval(()=>{if(!S.locked&&Date.now()-lastAct>lockMin()*60000)lock()},10000);
+setInterval(()=>{const m=lockMin();if(m>0&&!S.locked&&Date.now()-lastAct>m*60000)lock()},10000);
 function lock(){document.querySelectorAll(".jover,.jbig").forEach(x=>x.remove());S.locked=true;S.modal=false;S.modalPanel=null;$("#app").innerHTML="";renderModal();showLock("")}
 // v11 : bouton « Changer de logiciel » de l'écran de connexion, seulement dans le programme GES (sa pastille ⇄ est posée sur l'icône du bandeau)
 function gesPontMaj(){const b=document.getElementById("gesPont");if(b)b.hidden=!document.querySelector("header.top .ges-sw")}
@@ -2159,6 +2159,9 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
     <button class="rbtn" ${PC&&window.api.updateCheck?'data-act="majPc"':'data-panel="maj"'} ${S.majBusy?"disabled":""}><span class="ic">🔄</span>Mettre à jour le logiciel${majBadge()?'<span class="pas" aria-label="1 nouvelle version">1</span>':""}</button>
     ${PC?`<div class="rmaj">${esc(S.majMsg||("Version installée : "+APP_VERSION))}</div>`:""}
     ${P1==="maj"?`<div class="rinfo">Version web : rechargez la page pour avoir la dernière version (version ${APP_VERSION}).</div>`:""}
+    <h4>Verrouillage automatique (ce PC)</h4>
+    <div class="rtheme">${[["5","5 min"],["15","15 min"],["30","30 min"],["0","Jamais"]].map(([v,l])=>`<button data-verrou="${v}" aria-pressed="${String(vm)===v}">${l}</button>`).join("")}</div>
+    ${vm===0?`<div class="rinfo neg" style="margin-top:6px">GESCOUNT ne se verrouille plus tout seul sur ce PC : pensez au cadenas 🔒 en haut si quelqu'un d'autre l'utilise.</div>`:""}
     <h4>Affichage</h4>
     <div class="rtheme"><button data-theme="clair" aria-pressed="${!dark}">☀️ Clair</button><button data-theme="sombre" aria-pressed="${dark}">🌙 Sombre</button></div>
   </div>`}
@@ -2178,7 +2181,7 @@ document.addEventListener("click",async e=>{
   if(ds.gomois){S.year=+ds.gomois.slice(0,4);S.month=+ds.gomois.slice(5,7)-1;render();return}
   if(ds.go){S.tab=ds.go;if(ds.gofilt){if(/^doc:/.test(ds.gofilt))S.docF=ds.gofilt.slice(4);else S.opFilt=ds.gofilt}S.ficheEmp=null;render();scrollTo(0,0);return}
   if(ds.theme){setTheme(ds.theme);return}
-  if(ds.verrou){try{localStorage.setItem(LSP+"verrou",ds.verrou)}catch(_){};renderModal();toast("Verrouillage après "+ds.verrou+" min sans activité");return}
+  if(ds.verrou){try{localStorage.setItem(LSP+"verrou",ds.verrou)}catch(_){};renderModal();toast(ds.verrou==="0"?"Verrouillage automatique désactivé sur ce PC":"Verrouillage après "+ds.verrou+" min sans activité");return}
   if(ds.postedem){const on=ds.postedem==="1";try{await window.api.posteDemarrage(on);S.poste=await posteLire();toast(on?"GESCOUNT s'ouvrira en petite icône au démarrage de Windows":"GESCOUNT ne s'ouvrira plus au démarrage")}catch(e){toast("Réglage impossible")}renderModal();return}
   if(ds.posteauto){const on=ds.posteauto==="1";
     if(on&&!(S.poste&&S.poste.connexionAuto)){if(!await askConfirm("Connexion automatique sur ce PC ?\n\nGESCOUNT s'ouvrira sans mot de passe au démarrage de cette session Windows et travaillera en fond (relevés, synchronisation). L'écran restera verrouillé.\n\nÀ faire seulement si cette session Windows a un mot de passe et que les employés n'y ont pas accès.","Activer"))return;
