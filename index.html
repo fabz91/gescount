@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="44">
+<meta name="gc-version" content="45">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -512,6 +512,7 @@ details.note summary{cursor:pointer;font-weight:700}
     <button role="tab" data-tab="doc">Documents</button>
     <!-- v42 : onglet Fidélité déplacé dans GESMAR (après Emballage), demande du gérant le 17/12 -->
     <button role="tab" data-tab="ana">Analyses</button>
+    <button role="tab" data-tab="rap">Rapport<span class="cnt" id="rapCnt" hidden></span></button><!-- v45 : contrôle global -->
 </nav>
 <div class="menu" id="storeMenu" role="menu" hidden></div>
 
@@ -549,7 +550,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=44,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=45,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -563,7 +564,7 @@ const REGLES3=[["INTERIM","interim"],["CLAMART POLY","interim"],["EBARA","interi
 
 const S={store:"bredis",tab:"bord",year:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getFullYear(),month:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getMonth(), /* v32 : dernier mois complet */modal:false,modalPanel:null,
   empFilt:"actifs",editEmp:null,ficheEmp:null,editBul:null,bulImport:null,relImport:null,opFilt:"tout",opPole:"",opText:"",showRegles:false,editConge:null,locked:true};
-try{S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc","ana"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
+try{S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc","ana","rap"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
 
 /* ---------- outils ---------- */
 const $=s=>document.querySelector(s);
@@ -897,7 +898,7 @@ function render(){
   renderModal();
   const a=document.activeElement,aid=a&&a.id;
   if((S.tab==="bord"||S.tab==="emp")&&AUTH.token)chargerCaGesmar(S.store); // v32
-  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,ana:vAna}[S.tab]||vBord)();
+  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,ana:vAna,rap:vRap}[S.tab]||vBord)();
   if(aid){const el=document.getElementById(aid);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
 }
 
@@ -1924,6 +1925,88 @@ async function intraSync(){if(!AUTH.token||!AUTH.key||INTRA.busy)return;INTRA.bu
   catch(e){console.error(e);INTRA.msg="⚠️ Intranet DIAPAR : "+(e.message||e)}
   finally{INTRA.busy=false;if(n)schedule();if(S.modal)renderModal();if(lus>=300)setTimeout(intraSync,5000)}}
 setTimeout(function intraBoucle(){if(AUTH.token)intraSync();setTimeout(intraBoucle,AUTH.token?15*60000:30000)},20000);
+/* ---------- v45 (17/12/2026, demande du gérant) : onglet RAPPORT (admin) — contrôle global des données de tous les logiciels GES ----------
+   Règles programmées, recalculées à chaque ouverture de l'onglet et une fois par jour : banque, documents de la comptable et de l'intranet,
+   salaires, saisie GESMAR (achats DIAPAR / états récapitulatifs, CA / caisse, avoirs), fidélité, relève DIAPAR.
+   Chaque constat a une clé : ceux apparus depuis la veille sont marqués « nouveau ». Complété chaque semaine par l'audit de Claude
+   (tâche programmée) ; chaque problème qu'il trouve devient une nouvelle règle ici. */
+const RAP={res:{},t:{},busy:{},gm:{},gmt:{},cv:{},fid:{},intra:{}};
+const RAP_DOM=[["banque","Banque"],["docs","Factures et justificatifs"],["sal","Salaires"],["achats","Achats DIAPAR (GESMAR)"],["caisse","Caisse et CA (GESMAR / GESTAT)"],["avoirs","Avoirs (GESMAR)"],["fid","Fidélité DIAPAR"],["intranet","Relève de l'intranet DIAPAR"]];
+async function rapDonnees(mag){if(RAP.gmt[mag]&&Date.now()-RAP.gmt[mag]<600000)return;RAP.gmt[mag]=Date.now();
+  const a=await gmGet("gesmar?id=eq."+encodeURIComponent(mag)+"&select=data");RAP.gm[mag]=(a&&a[0]&&a[0].data&&a[0].data.docs)||null;
+  const d0=docAdd(todayISO(),-75);RAP.cv[mag]=await gmGet("gesmar_ventes?magasin=eq."+encodeURIComponent(mag)+"&jour=gte."+d0+"&select=jour,ca:data->ca&order=jour")||null;
+  RAP.fid[mag]=await gmGet("gesmar_ventes?magasin=eq."+encodeURIComponent(mag+".fid")+"&select=jour,data&order=jour.desc&limit=24")||null;
+  RAP.intra[mag]=await gmGet(GD_T+"?kind=eq.intranet&mag=eq."+encodeURIComponent(mag)+"&select=updated_at&order=updated_at.desc&limit=1")||null}
+function rapCalculer(mag){const d=STORE[mag];if(!d)return[];const out=[],T=todayISO(),add=(dom,niv,k,t,det,tab)=>out.push({dom,niv,k:dom+"|"+k,t,d:det||"",tab:tab||""});
+  const e2=v=>eur2.format(v||0),ops=opsAll(d),finOps=ops.reduce((m,o)=>o.date>m?o.date:m,"");
+  // ---- BANQUE
+  const moisOps=new Set(ops.map(o=>o.date.slice(0,7)));const kNow=T.slice(0,7);
+  const mq=[];for(let k=kNow.slice(0,4)+"-01";k<kNow;k=kAdd(k,1))if(!moisOps.has(k)&&T>kAdd(k,1)+"-05")mq.push(k);
+  if(mq.length)add("banque","rouge","rel"+mq.join(","),mq.length>1?mq.length+" relevés bancaires absents cette année":"Relevé bancaire de "+kLbl(mq[0])+" absent",mq.map(kLbl).join(", ")+" : aucune opération, relevé pas encore importé ?","banque");
+  for(let i=0;i<3;i++){const k=kAdd(kNow,-i),n=ops.filter(o=>o.date.slice(0,7)===k&&!o.pole).length;if(n)add("banque","orange","nc"+k,n+" opération(s) non classée(s) en "+kLbl(k),"","banque")}
+  const pay=payeesPar(d),avecJ=new Set(Object.values(pay)),sal=salaireAuto(d);
+  const sansJ=ops.filter(o=>o.montant<=-200&&!avecJ.has(o.id)&&!sal[o.id]&&!isInterne(o)&&o.date<=docAdd(T,-15)&&o.date>=T.slice(0,4)+"-01-01"&&!/^(salaires|impots|banque|frais|recettes)/i.test(o.pole||""));
+  if(sansJ.length)add("banque","orange","sansj"+sansJ.length,sansJ.length+" débit(s) de 200 € ou plus sans justificatif rattaché (cette année)",sansJ.sort((a,b)=>a.montant-b.montant).slice(0,8).map(o=>frDate(o.date)+" "+String(o.lib||"").split("\n")[0].slice(0,40)+" "+e2(o.montant)).join(" · ")+(sansJ.length>8?" …":""),"banque");
+  const vu={},dbl=[];ops.forEach(o=>{const kk=o.date+"|"+o.montant+"|"+nk(o.lib||"");if(vu[kk])dbl.push(o);else vu[kk]=1});
+  if(dbl.length)add("banque","orange","dbl"+dbl.length,dbl.length+" opération(s) en double (même date, montant et libellé)",dbl.slice(0,5).map(o=>frDate(o.date)+" "+e2(o.montant)).join(" · "),"banque");
+  // ---- DOCUMENTS
+  const I=docItems(d,pay);const nt=I.filter(x=>x.mode==="nt");
+  if(nt.length)add("docs","rouge","nt"+nt.length+"|"+Math.round(nt.reduce((s,x)=>s+(x.ttc||0),0)),nt.length+" facture(s) due(s) sans paiement retrouvé ("+e2(nt.reduce((s,x)=>s+(x.ttc||0),0))+")",nt.sort((a,b)=>(b.ttc||0)-(a.ttc||0)).slice(0,8).map(x=>x.four+" "+frDate(x.date)+" "+e2(x.ttc)).join(" · ")+(nt.length>8?" …":""),"doc");
+  const fc=I.filter(x=>x.etat==="fc");if(fc.length)add("docs","orange","fc"+fc.length,fc.length+" document(s) d'un fournisseur connu ne se lisent plus (format changé ?)",fc.slice(0,6).map(x=>x.fichier||x.four).join(" · "),"doc");
+  const nl=I.filter(x=>x.etat==="nonlu");if(nl.length)add("docs","info","nl"+nl.length,nl.length+" document(s) non lu(s)","Facture modèle possible dans DOCUMENTS › Non lus","doc");
+  const F=I.filter(x=>x.ty==="fac"&&x.ttc>0&&x.date);const dd=[];F.forEach((x,i)=>{for(let j=i+1;j<F.length;j++){const y=F[j];if(x.fid===y.fid&&Math.abs(x.ttc-y.ttc)<0.01&&Math.abs(Date.parse(x.date)-Date.parse(y.date))<=5*864e5&&(x.num||"")!==(y.num||"")&&x.num&&y.num)dd.push([x,y])}});
+  if(dd.length)add("docs","orange","dd"+dd.length,dd.length+" facture(s) peut-être en double (même fournisseur et montant, n° différents, à 5 jours près)",dd.slice(0,5).map(([x,y])=>x.four+" "+e2(x.ttc)+" n° "+x.num+" / "+y.num).join(" · "),"doc");
+  // ---- SALAIRES
+  const kP=kAdd(kNow,-1),BP=bulsOf(d,kP);
+  if(BP.length){const avec=new Set(BP.map(b=>b.emp));const manq=emps(d).filter(e=>empActif(e)&&!avec.has(e.id)&&(!e.entree||e.entree<=kP+"-28"));
+    if(manq.length)add("sal","orange","sansbul"+kP+manq.length,manq.length+" salarié(s) actif(s) sans bulletin en "+kLbl(kP),manq.map(e=>(e.prenom||"")+" "+(e.nom||"")).join(", "),"emp");
+    const virs=new Set(Object.values(sal).map(b=>b.emp+"|"+b.mois));
+    if(finOps>=kAdd(kP,1)+"-15"){const nv=BP.filter(b=>b.net>0&&!virs.has(b.emp+"|"+b.mois));if(nv.length)add("sal","orange","nvir"+kP+nv.length,nv.length+" bulletin(s) de "+kLbl(kP)+" sans virement de salaire retrouvé",nv.map(b=>{const e=d.employes[b.emp]||{};return(e.nom||"?")+" "+e2(b.net)}).join(" · "),"emp")}}
+  else if(T>kNow+"-10")add("sal","orange","pasbul"+kP,"Aucun bulletin de paie pour "+kLbl(kP),"","emp");
+  // ---- GESMAR
+  const G=RAP.gm[mag];
+  if(G){const pre="magasins/"+mag+"/";
+    Object.entries(G).filter(([k])=>k.startsWith(pre+"controleDiapar/")).forEach(([,c])=>{if(!c||!c.ym)return;const eE=Math.round((c.epD-c.epG)*100)/100,eF=Math.round((c.frD-c.frG)*100)/100;
+      if(Math.abs(eE)>=1||Math.abs(eF)>=1)add("achats","rouge","ctl"+c.ym+"|"+eE+"|"+eF,"Achats DIAPAR de "+kLbl(c.ym)+" : écart avec l'état récapitulatif",(Math.abs(eE)>=1?"épicerie "+e2(eE)+" ":"")+(Math.abs(eF)>=1?"frais "+e2(eF):"")+((c.manque||[]).length?" · factures absentes : "+c.manque.map(x=>frDate(x.date)+" "+e2(x.ttc)).join(", ")+" (bouton « Ajouter » dans GESMAR › Tableau de bord)":""))});
+    // CA saisi dans GESMAR / CA de la caisse (75 derniers jours)
+    const CV={};(RAP.cv[mag]||[]).forEach(x=>{if(+x.ca>0)CV[String(x.jour).slice(0,10)]=+x.ca});const sansCa=[],ecarts=[];
+    for(let t=docAdd(T,-60);t<T;t=docAdd(t,1)){const m=G[pre+"mois/"+t.slice(0,7)],j=m&&m.jours&&m.jours[t.slice(8,10)],g=j&&+j.ca||0,c=CV[t];
+      if(c&&!g)sansCa.push(t);else if(c&&g&&Math.abs(c-g)>1)ecarts.push([t,g,c])}
+    if(sansCa.length)add("caisse","orange","sca"+sansCa.length+"|"+sansCa[sansCa.length-1],sansCa.length+" jour(s) avec des ventes en caisse mais sans CA saisi dans GESMAR",sansCa.slice(-10).map(frDate).join(", "));
+    if(ecarts.length)add("caisse","orange","eca"+ecarts.length+"|"+ecarts[ecarts.length-1][0],ecarts.length+" jour(s) où le CA de GESMAR diffère de la caisse de plus de 1 €",ecarts.slice(-8).map(([t,g,c])=>frDate(t)+" GESMAR "+e2(g)+" / caisse "+e2(c)).join(" · "));
+    if(RAP.cv[mag]&&!Object.keys(CV).some(t=>t>=docAdd(T,-3)))add("caisse","rouge","cvstop","Plus de ventes de la caisse reçues depuis 3 jours","Vérifier que GESTAT tourne sur le PC du magasin (lecture du Casio)");
+    // avoirs déclarés depuis plus de 60 jours
+    const AV=Object.entries(G).filter(([k])=>k.startsWith(pre+"avoirs/")).map(([,a])=>a).filter(a=>a&&a.date&&/d[ée]clar|d[ée]tect/i.test(a.statut||"")&&a.date<=docAdd(T,-60));
+    if(AV.length)add("avoirs","orange","av"+AV.length,AV.length+" avoir(s) déclaré(s) depuis plus de 60 jours, pas encore reçus",AV.slice(0,8).map(a=>(a.fournisseur||"?")+" "+frDate(a.date)+(a.montant?" "+e2(a.montant):"")).join(" · "))}
+  else add("achats","info","nogm","Données GESMAR pas encore lues","");
+  // ---- FIDÉLITÉ
+  (RAP.fid[mag]||[]).forEach(r=>{const x=r.data||{};if(!x.au||/^(valid(e|é|ated)?|done|ok)$/i.test(String(x.statut||"").trim()))return;const b=x.mis||x.date;if(!b)return;const lim=docAdd(b,30);
+    if(lim<T)add("fid","rouge","fidr"+x.au,"Relevé de fidélité de "+kLbl(x.au.slice(0,7))+" non validé : délai dépassé le "+frDate(lim),"Total "+e2(x.total&&x.total.ttc)+" — DIAPAR ne règle pas un relevé non validé à temps");
+    else if(lim<=docAdd(T,7))add("fid","orange","fido"+x.au,"Relevé de fidélité de "+kLbl(x.au.slice(0,7))+" à valider avant le "+frDate(lim),"Total "+e2(x.total&&x.total.ttc)+" — voir GESMAR › Fidélité")});
+  // ---- RELÈVE INTRANET
+  const li=RAP.intra[mag];if(Array.isArray(li)){if(!li.length)add("intranet","orange","none","Aucun document de l'intranet DIAPAR reçu pour ce magasin","Relève DIAPAR à régler sur le PC du magasin (GES 1.0.10) et GESMAR à jour");
+    else if(String(li[0].updated_at).slice(0,10)<docAdd(T,-4))add("intranet","rouge","stop","Plus rien reçu de l'intranet DIAPAR depuis le "+frDate(String(li[0].updated_at).slice(0,10)),"Vérifier la Relève DIAPAR (petite icône GES) et que GESMAR est ouvert sur le PC du magasin")}
+  return out}
+async function rapLancer(mag,force){if(RAP.busy[mag])return;if(!force&&RAP.t[mag]&&Date.now()-RAP.t[mag]<600000)return;RAP.busy[mag]=true;
+  try{await rapDonnees(mag);const R=rapCalculer(mag);let vu={};try{vu=JSON.parse(rawLoad("gescount-rapport-"+mag)||"{}")||{}}catch(_){}
+    const jour=todayISO(),prev=vu.jour&&vu.jour<jour?vu.cles:vu.prev;R.forEach(x=>{x.nouveau=!!prev&&!prev.includes(x.k)});
+    if(vu.jour!==jour){vu={jour,prev:vu.cles||null,cles:R.map(x=>x.k)}}else vu.cles=R.map(x=>x.k);try{rawSave("gescount-rapport-"+mag,JSON.stringify(vu))}catch(_){}
+    RAP.res[mag]=R;RAP.t[mag]=Date.now()}catch(e){console.error(e);RAP.res[mag]=[{dom:"intranet",niv:"orange",k:"err",t:"Rapport incomplet : "+(e.message||e),d:""}]}
+  finally{RAP.busy[mag]=false;if(S.tab==="rap")schedule();rapBadge()}}
+function rapBadge(){const b=document.getElementById("rapCnt");if(!b)return;const n=(RAP.res[S.store]||[]).filter(x=>x.niv==="rouge").length;b.hidden=!n;b.textContent=n||""}
+function vRap(){const mag=S.store;rapLancer(mag,false);const R=RAP.res[mag];
+  const head=`<div class="panel" style="margin-bottom:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><b>${esc(storeNom())} · Rapport de contrôle</b><div class="muted" style="font-size:13px;margin-top:4px">Toutes les données des logiciels GES (banque, documents de la comptable et de l'intranet, salaires, GESMAR, GESTAT) vérifiées avec les règles en place. Recalculé à chaque ouverture et chaque jour ; complété chaque semaine par l'audit de Claude.${RAP.t[mag]?" Dernier calcul : "+new Date(RAP.t[mag]).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+".":""}</div></div><button class="btn" data-rap="go">${RAP.busy[mag]?"Contrôle en cours…":"↻ Relancer le contrôle"}</button></div>`;
+  if(!R)return head+`<div class="panel"><div class="muted">Contrôle en cours…</div></div>`;
+  const nR=R.filter(x=>x.niv==="rouge").length,nO=R.filter(x=>x.niv==="orange").length,nN=R.filter(x=>x.nouveau).length;
+  const res=`<div class="panel" style="margin-bottom:14px"><b class="${nR?"neg":"pos"}">${nR?nR+" problème(s) important(s)":"✓ Aucun problème important"}</b> · ${nO} point(s) à vérifier${nN?` · <b>${nN} nouveau(x) depuis hier</b>`:""}</div>`;
+  const ic={rouge:"🔴",orange:"🟠",info:"ℹ️"},ord={rouge:0,orange:1,info:2};
+  const blocs=RAP_DOM.map(([dom,nom])=>{const L=R.filter(x=>x.dom===dom).sort((a,b)=>ord[a.niv]-ord[b.niv]);
+    return`<div class="panel flush" style="margin-bottom:12px"><div class="band">${esc(nom)} ${L.length?`<span class="${L.some(x=>x.niv==="rouge")?"neg":""}">· ${L.length}</span>`:`<span class="pos">· ✓</span>`}</div>${L.length?`<div style="padding:6px 14px 10px">${L.map(x=>`<div style="padding:7px 0;border-bottom:1px solid var(--line,rgba(127,127,127,.2))">${ic[x.niv]} <b>${esc(x.t)}</b>${x.nouveau?` <span class="neg" style="font-size:11px;font-weight:700">NOUVEAU</span>`:""}${x.tab?` <a href="#" data-rapgo="${x.tab}" style="font-size:12px">→ voir</a>`:""}${x.d?`<div class="muted" style="font-size:12.5px;margin-top:2px">${esc(x.d)}</div>`:""}</div>`).join("")}</div>`:`<div class="muted" style="padding:8px 14px 12px;font-size:13px">Rien à signaler.</div>`}</div>`}).join("");
+  return head+res+blocs}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-rap]"),g=e.target.closest("[data-rapgo]");
+  if(b){e.preventDefault();rapLancer(S.store,true);schedule()}
+  if(g){e.preventDefault();S.tab=g.dataset.rapgo;document.querySelectorAll("nav.tabs button").forEach(x=>x.setAttribute("aria-selected",x.dataset.tab===S.tab));render()}});
+setTimeout(function rapBoucle(){if(AUTH.token)MAGS.forEach(m=>rapLancer(m.id,false));setTimeout(rapBoucle,AUTH.token?6*3600000:60000)},45000);
 const JB={get:(m,i)=>justifBytes(m,i)}; // (remplaçable pour les tests)
 async function justifBytes(mag,id){const j=STORE[mag].justifs[id];if(!j)throw new Error("Pièce introuvable");
   if(j.dos==="intranet"&&j.gdp)return intraPdf(j.gdp); // v43 : PDF de l'intranet DIAPAR (table commune)
