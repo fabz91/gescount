@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="42">
+<meta name="gc-version" content="43">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -549,7 +549,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=42,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=43,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1901,8 +1901,32 @@ async function gdSync(){if(!PC||!window.api.dossierLire||!AUTH.token||GD.busy)re
     GD.ko=false;GD.msg="🌐 Table commune : "+tot+" document(s) partagé(s) avec les autres logiciels"+(n?" (+"+n+")":"")}
   catch(e){console.error(e);GD.ko=true;GD.msg="⚠️ "+(e.message||e)}
   finally{GD.busy=false;if(S.modal)renderModal();if(n>=400)setTimeout(gdSync,5000)}}
+/* ---------- v43 (17/12/2026) : documents de l'intranet DIAPAR (relève de GES sur le PC du magasin, mis en ligne par GESMAR v239)
+   Lignes ges_docs « kind = intranet » + PDF du seau ges-docs (intranet/<mag>/<id>.pdf). Chaque PDF est lu une fois (relu si LECT_V augmente)
+   comme un justificatif de la comptable : relevés de factures DIAPAR (RLC), factures EPIC / FRAIS, avoirs, factures Alpha.
+   Même document que celui de la comptable (même clé : fournisseur, n°, date, montant / n° RLC) : gardé une seule fois.
+   Le rapprochement (RLC ↔ factures ↔ ligne LCR du relevé bancaire) se fait ensuite comme d'habitude, sans attendre la comptable. */
+const INTRA={busy:false,msg:"",n:0};
+const INTRA_TYPES=new Set(["DOCUMENTS_COMPTABLES","ALPHA"]);
+async function intraPdf(path,again){const c=cfg();const r=await fetch(c.url+"/storage/v1/object/authenticated/"+GD_B+"/"+path,{headers:{apikey:c.key,Authorization:"Bearer "+AUTH.token}});
+  if(r.status===401&&!again&&await refreshSession())return intraPdf(path,true);if(!r.ok)throw new Error("PDF de l'intranet illisible ("+r.status+")");return new Uint8Array(await r.arrayBuffer())}
+async function intraSync(){if(!AUTH.token||!AUTH.key||INTRA.busy)return;INTRA.busy=true;let n=0,lus=0;
+  try{for(const m of MAGS){let vus={};try{vus=JSON.parse(rawLoad("gescount-intranet-"+m.id)||"{}")||{}}catch(_){}
+      const rows=[];for(let o=0;;o+=1000){const r=await gdReq(GD_T+"?kind=eq.intranet&mag=eq."+m.id+"&select=id,data,pdf&order=id",{headers:{Range:o+"-"+(o+999),"Range-Unit":"items"}})||[];rows.push(...r);if(r.length<1000)break}
+      const lot=[];const flush=()=>{if(lot.length)n+=enregistrerJustifs(lot.splice(0),m.id);try{rawSave("gescount-intranet-"+m.id,JSON.stringify(vus))}catch(_){}};
+      for(const r of rows){const d=r.data||{};if(!INTRA_TYPES.has(d.type)||!r.pdf||!/\.pdf$/i.test(d.f||""))continue;if(vus[r.id]===LECT_V)continue;if(lus>=300)break;
+        const rel="DIAPAR/INTRANET/"+d.type+"/"+d.f;
+        try{const j=parseJustif(await pdfPages(await intraPdf(r.pdf)),d.f,rel);lus++;vus[r.id]=LECT_V;
+          if(j){j.gdp=r.pdf;j.src="intranet";lot.push({j,dos:"intranet",rel})}
+          if(lot.length>=25)flush()}catch(e){console.error("intranet",d.f,e)}}
+      flush()}
+    INTRA.msg="🌐 Intranet DIAPAR : "+(n?n+" document(s) ajouté(s)":"à jour")+" ("+todayISO().split("-").reverse().join("/")+")"}
+  catch(e){console.error(e);INTRA.msg="⚠️ Intranet DIAPAR : "+(e.message||e)}
+  finally{INTRA.busy=false;if(n)schedule();if(S.modal)renderModal();if(lus>=300)setTimeout(intraSync,5000)}}
+setTimeout(function intraBoucle(){if(AUTH.token)intraSync();setTimeout(intraBoucle,AUTH.token?15*60000:30000)},20000);
 const JB={get:(m,i)=>justifBytes(m,i)}; // (remplaçable pour les tests)
 async function justifBytes(mag,id){const j=STORE[mag].justifs[id];if(!j)throw new Error("Pièce introuvable");
+  if(j.dos==="intranet"&&j.gdp)return intraPdf(j.gdp); // v43 : PDF de l'intranet DIAPAR (table commune)
   const P=dosReg(j.dos);if(PC&&window.api.dossierLire&&j.rel&&P&&P.dossier&&P.magasin===mag){try{return new Uint8Array(await window.api.dossierLire(j.dos,j.rel))}catch(e){}}
   if(!j.sto)throw new Error("Le PDF n'est pas encore en ligne : il le sera dès que le portable de la comptable l'aura envoyé.");
   const r=await stoReq("GET","authenticated/"+BUCKET+"/"+j.sto);return decBin(new Uint8Array(await r.arrayBuffer()))}
@@ -2242,7 +2266,7 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
     <button class="rbtn" data-dosact="choisir" data-k="bulletins"><span class="ic">📄</span>Dossier des bulletins de paie</button>
     ${dosLigne("bulletins")}
     ${S.justifOk?`<button class="rbtn" data-dosact="choisir" data-k="justificatifs"><span class="ic">🧾</span>Dossier des justificatifs (l'année, ex. Documents › 2026)</button>
-    ${dosLigne("justificatifs")}${JST.msg?`<div class="small ${JST.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(JST.msg)}</div>`:""}${GD.msg?`<div class="small ${GD.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(GD.msg)}</div>`:""}`:`<div class="small muted" style="margin:4px 0 10px 4px">🧾 Dossier des justificatifs : installez le kit GES 1.0.7 sur ce PC pour l'activer.</div>`}`:""}
+    ${dosLigne("justificatifs")}${JST.msg?`<div class="small ${JST.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(JST.msg)}</div>`:""}${INTRA.msg?`<div class="small ${/⚠️/.test(INTRA.msg)?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(INTRA.msg)}</div>`:""}${GD.msg?`<div class="small ${GD.ko?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(GD.msg)}</div>`:""}`:`<div class="small muted" style="margin:4px 0 10px 4px">🧾 Dossier des justificatifs : installez le kit GES 1.0.7 sur ce PC pour l'activer.</div>`}`:""}
     <h4>Données</h4>
     ${(()=>{let x=null;try{x=intrus(S.store)}catch(e){}if(!x||!x.n)return"";return `<div class="rinfo neg" style="margin-top:0">⚠️ Documents de <b>${esc(storeNom(x.autre))}</b> rangés dans <b>${esc(storeNom())}</b> : ${x.rel.length} relevé(s) (${x.ops.length} opérations), ${x.just.length} justificatif(s), ${x.bul.length} bulletin(s).${x.emp.length?`<br>Salarié(s) de ${esc(storeNom(x.autre))} retirés aussi : ${esc(x.emp.join(", "))}.`:""}<br><button class="btn small" data-act="retIntrus" style="margin-top:6px">${S.retIntrus?"Confirmer : retirer de "+esc(storeNom()):"Retirer ces documents de "+esc(storeNom())}</button></div>`})()}
     <button class="rbtn" data-act="export"><span class="ic">💾</span>Exporter</button>
