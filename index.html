@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="43">
+<meta name="gc-version" content="44">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -549,7 +549,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=43,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=44,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1915,7 +1915,7 @@ async function intraSync(){if(!AUTH.token||!AUTH.key||INTRA.busy)return;INTRA.bu
       const rows=[];for(let o=0;;o+=1000){const r=await gdReq(GD_T+"?kind=eq.intranet&mag=eq."+m.id+"&select=id,data,pdf&order=id",{headers:{Range:o+"-"+(o+999),"Range-Unit":"items"}})||[];rows.push(...r);if(r.length<1000)break}
       const lot=[];const flush=()=>{if(lot.length)n+=enregistrerJustifs(lot.splice(0),m.id);try{rawSave("gescount-intranet-"+m.id,JSON.stringify(vus))}catch(_){}};
       for(const r of rows){const d=r.data||{};if(!INTRA_TYPES.has(d.type)||!r.pdf||!/\.pdf$/i.test(d.f||""))continue;if(vus[r.id]===LECT_V)continue;if(lus>=300)break;
-        const rel="DIAPAR/INTRANET/"+d.type+"/"+d.f;
+        const rel=d.type==="ALPHA"?"DIAPAR/ALPHA CONTACT/INTRANET/"+d.f:"DIAPAR/INTRANET/"+d.type+"/"+d.f; // v44 : factures Alpha rangées comme chez la comptable (fournisseur Alpha Contact, payé par le relevé DIAPAR)
         try{const j=parseJustif(await pdfPages(await intraPdf(r.pdf)),d.f,rel);lus++;vus[r.id]=LECT_V;
           if(j){j.gdp=r.pdf;j.src="intranet";lot.push({j,dos:"intranet",rel})}
           if(lot.length>=25)flush()}catch(e){console.error("intranet",d.f,e)}}
