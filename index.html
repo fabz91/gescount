@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="47">
+<meta name="gc-version" content="48">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -549,7 +549,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=47,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=48,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1807,7 +1807,7 @@ function intrus(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magI
   const rel=Object.entries(d.releves||{}).filter(([,r])=>autre(r.fichier+" "+(r.rel||""))).map(([k])=>k),RS=new Set(rel);
   const ops=Object.entries(d.ops||{}).filter(([,x])=>RS.has(x.releve)).map(([k])=>k);
   const just=Object.entries(d.justifs||{}).filter(([k,j])=>{const t=(j.fichier||"")+" "+(j.rel||"");if(autre(t))return true;
-    return j.t==="lcr"&&lcrMag(j,magId)===o}).map(([k])=>k); // v47 : avis LCR prélevé sur le compte de l'autre magasin (avant : « présent aussi dans l'autre magasin », ce qui retirait aussi les bons)
+    return (j.t==="lcr"||j.t==="cyber")&&lcrMag(j,magId)===o}).map(([k])=>k); // v47 : avis LCR prélevé sur le compte de l'autre magasin (avant : « présent aussi dans l'autre magasin », ce qui retirait aussi les bons)
   const oK=new Set(Object.values(od.bulletins||{}).map(b=>nk(empNom((od.employes||{})[b.emp]||{}))+"|"+b.mois+"|"+b.net));
   const bul=Object.entries(d.bulletins||{}).filter(([,b])=>{const sU=U(b.source);if(M.nomF.test(sU))return false;if(A.nomF.test(sU))return true;
     return oK.has(nk(empNom((d.employes||{})[b.emp]||{}))+"|"+b.mois+"|"+b.net)}).map(([k])=>k),BS=new Set(bul);
@@ -1820,20 +1820,21 @@ function intrus(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magI
   return {autre:o,rel,ops,just,bul,emp,empIds,n:rel.length+just.length+bul.length+empIds.length}}
 // v47 (21/12/2026) : à quel magasin appartient un avis LCR ? Celui dont la banque a une ligne LCR du même montant (−2/+4 j),
 // ou dont un relevé de factures DIAPAR porte un de ses n° RLC. Indécis (banque pas encore importée…) : null.
-function lcrMag(j,magId){if(!j||j.t!=="lcr")return null;const v=cts(j.montant),R=new Set((j.rlcs||[]).map(String));
+function lcrMag(j,magId){if(!j||(j.t!=="lcr"&&j.t!=="cyber"))return null;const v=cts(j.montant),R=new Set((j.rlcs||[]).map(String)),cy=j.t==="cyber"; // v48 : aussi les virements Cyber+ (salaires de CLAMART rangés dans BREDIS)
   const ok=m=>{const d=STORE[m];if(!d)return false;
-    if(j.date&&v&&Object.values(d.ops||{}).some(o=>o.montant<0&&o.date&&cts(o.montant)===v&&/\bLCR\b/.test(nk(o.lib))&&(x=>x>=-2&&x<=4)(daysBetween(j.date,o.date))))return true;
+    if(j.date&&v&&Object.values(d.ops||{}).some(o=>o.montant<0&&o.date&&cts(o.montant)===v&&(cy?!/\bLCR\b/.test(nk(o.lib)):/\bLCR\b/.test(nk(o.lib)))&&(x=>cy?x>=-3&&x<=7:x>=-2&&x<=4)(daysBetween(j.date,o.date))))return true;
     return R.size>0&&Object.values(d.justifs||{}).some(x=>x.t==="diapar"&&x.rlc&&R.has(String(x.rlc)))};
   const ici=ok(magId),o=MAGS.map(m=>m.id).find(x=>x!==magId),la=o&&ok(o);
   return ici?magId:la?o:null}
 // v47 : avis LCR rangés dans le mauvais magasin (81 avis de BREDIS dans CLAMART le 21/12) → déplacés dans le bon magasin
 function rangerLcr(){let n=0;if(MAGS.length<2)return 0;
   for(const m of MAGS){const d=STORE[m.id];if(!d||!d.justifs)continue;const o=MAGS.map(x=>x.id).find(x=>x!==m.id),od=STORE[o];if(!od)continue;
-    const mv=Object.entries(d.justifs).filter(([,j])=>j.t==="lcr"&&lcrMag(j,m.id)===o);if(!mv.length)continue;
+    const mv=Object.entries(d.justifs).filter(([,j])=>(j.t==="lcr"||j.t==="cyber")&&lcrMag(j,m.id)===o);if(!mv.length)continue;
     change(z=>{z.justifs=z.justifs||{};for(const [k,j] of mv)if(!z.justifs[k])z.justifs[k]={...j,deplace:m.id}},o);
     change(z=>{for(const [k] of mv)delete z.justifs[k]},m.id);n+=mv.length}
-  if(n)toast(n+" avis LCR remis dans le bon magasin (d'après les prélèvements de la banque)");return n}
-setTimeout(function lcrBoucle(){try{if(AUTH.token&&MAGS.every(m=>STORE[m.id]&&Object.keys(STORE[m.id].ops||{}).length))rangerLcr()}catch(e){console.error(e)}setTimeout(lcrBoucle,15*60000)},45000);
+  if(n)toast(n+" avis LCR / virement(s) Cyber+ remis dans le bon magasin (d'après la banque)");return n}
+setTimeout(function lcrBoucle(){try{if(AUTH.token&&MAGS.every(m=>STORE[m.id]&&Object.keys(STORE[m.id].ops||{}).length)){rangerLcr();
+    for(const m of MAGS){if(rawLoad("gescount-classe-v48-"+m.id))continue;let n=0;change(x=>{for(const o of Object.values(x.ops))if(!o.pole){const pl=classer(x,o.lib,o.montant);if(pl){o.pole=pl;n++}}},m.id);rawSave("gescount-classe-v48-"+m.id,"1");if(n)toast(n+" opération(s) bancaire(s) classée(s) dans "+storeNom(m.id))}}}catch(e){console.error(e)} /* v48 : opérations non classées reclassées une fois sur chaque PC (carte grise…) */setTimeout(lcrBoucle,15*60000)},45000);
 // v32 : après la relecture des bulletins, salarié resté sans aucun bulletin ni congé dans ce magasin et présent dans l'autre magasin (ex. BENSALEM Dounya de CLAMART) : retiré
 function nettoyerSalaries(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magId),od=STORE[o]||{};if(!d)return 0;
   const oN=new Set(Object.values(od.employes||{}).map(e=>nk(empNom(e))));
@@ -1846,7 +1847,7 @@ function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=n
   toast(x.rel.length+" relevé(s), "+x.just.length+" justificatif(s), "+x.bul.length+" bulletin(s) et "+E.size+" salarié(s) de "+storeNom(x.autre)+" retirés de "+storeNom(magId))}
 function retirerNonLu(magId,rel){const d=STORE[magId];if(!d||!d.justifs||!rel)return;const ids=Object.entries(d.justifs).filter(([,v])=>v.t==="fac"&&!v.statut&&memeFichier(v.rel,rel)).map(([k])=>k);if(ids.length)change(z=>{for(const k of ids)delete z.justifs[k]},magId)}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
-  {const o=MAGS.map(m=>m.id).find(x=>x!==magId);if(o&&STORE[o]){const ail=lot.filter(x=>x.j&&x.j.t==="lcr"&&lcrMag(x.j,magId)===o);if(ail.length){lot=lot.filter(x=>!ail.includes(x));enregistrerJustifs(ail,o)}}} // v47
+  {const o=MAGS.map(m=>m.id).find(x=>x!==magId);if(o&&STORE[o]){const ail=lot.filter(x=>x.j&&(x.j.t==="lcr"||x.j.t==="cyber")&&lcrMag(x.j,magId)===o);if(ail.length){lot=lot.filter(x=>!ail.includes(x));enregistrerJustifs(ail,o)}}} // v47
   for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
   if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((v.rel===y.j.rel&&(!v.statut||y.j.relu))||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
       z.justifs[y.id]=y.j;n++}},magId);return n}
@@ -2155,6 +2156,12 @@ function rappro(d){const J=Object.entries(d.justifs||{}).map(([id,j])=>({id,...j
   const relUsed=new Set();
   for(const o of ops){if(res[o.id]||!isLcr(o))continue;const r=Object.values(rel).find(r=>!relUsed.has(r.id)&&cts(r.montant)===cts(o.montant)&&r.ech&&Math.abs(daysBetween(r.ech,o.date))<=4);
     if(r){relUsed.add(r.id);res[o.id]={st:"ok",js:[r.id]}}}
+  // 3b) v48 : une ligne LCR qui paie 2 ou 3 relevés de factures DIAPAR (ex. BREDIS 15/09 : RLC84641 + RLC87010 = 29 977,65 €), échéances de −15 à +5 j
+  for(const o of ops){if(res[o.id]||!isLcr(o))continue;const v=cts(o.montant);
+    const c=Object.values(rel).filter(r=>!relUsed.has(r.id)&&r.ech&&r.montant>0&&(x=>x>=-5&&x<=15)(daysBetween(r.ech,o.date))&&cts(r.montant)<v);let ok=null;
+    for(let a=0;a<c.length&&!ok;a++)for(let b=a+1;b<c.length&&!ok;b++){const s2=cts(c[a].montant)+cts(c[b].montant);if(s2===v){ok=[c[a],c[b]];break}
+      if(s2<v)for(let e=b+1;e<c.length;e++)if(s2+cts(c[e].montant)===v){ok=[c[a],c[b],c[e]];break}}
+    if(ok){ok.forEach(r=>relUsed.add(r.id));res[o.id]={st:"ok",js:ok.map(r=>r.id)}}}
   // 4) même montant mais date éloignée : à vérifier
   for(const o of ops){if(res[o.id])continue;const j=prendre(o,true);if(j){used.add(j.id);res[o.id]={st:"part",js:[j.id],note:"date éloignée ("+frDate(j.date)+")"}}}
   // 5) v22 : factures lues par le lecteur commun (prélèvements, cartes, virements) : même montant, entre la date de la facture et son échéance (+ marge)
