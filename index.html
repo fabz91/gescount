@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="56">
+<meta name="gc-version" content="57">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -935,6 +935,7 @@ function cseBanque(o){if(!(o.montant>0))return"";const U=" "+nk(o.lib)+" "+nk(o.
   if(/ EDENRED | PLUXEE | SODEXO | UP COOP | UPCOOP | BIMPLI | SWILE | CONECS | AFFILIES | APETIZ /.test(U))return"tr";
   if(/ UBER | DELIVEROO /.test(U))return"uber";
   return""}
+const cseBrut=o=>{const m=/BRUT\s*(\d[\d \u00a0\u202f.]*,\d{2})/i.exec(o.lib||"");const v=m?amt(m[1].trim()):NaN;return isFinite(v)&&v>=o.montant&&v<o.montant*1.05+1?v:o.montant}; // v57 : montant brut d'une remise CB
 const cseComCB=o=>o.montant<0&&/ COM(MISSION)? .*(CB|CARTE)| FRAIS .*(CB|CARTE)| COMMERCANT /.test(" "+nk(o.lib)+" ");
 // sous-ensemble (1 à 3 opérations) dont la somme fait le montant voulu, à 5 centimes près
 function cseCombi(L,cible,tol){tol=tol==null?0.05:tol;const n=L.length;
@@ -951,13 +952,22 @@ function cseCalc(d,mag,y,k){const C=CSE.c[mag+"|"+y];if(!C||C.err)return C||null
   const J=Object.values(jours).sort((a,b)=>a.jour<b.jour?-1:1);
   const B=opsAll(d).filter(o=>o.date>=(y-1)+"-12-01").sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
   const bk={cb:[],esp:[],chq:[],tr:[],uber:[]};for(const o of B){const c=cseBanque(o);if(c)bk[c].push(o)}
-  // --- CB : chaque journée face aux remises du jour même au 5e jour suivant ---
-  const usedCB=new Set(),cb={};
-  for(const r of J){if(!(r.cb>0))continue;const C2=bk.cb.filter(o=>!usedCB.has(o.id)&&o.date>=r.jour&&o.date<=cseAdd(r.jour,5));
-    let m=cseCombi(C2,r.cb),st="ok";
-    if(!m){m=cseCombi(C2,r.cb,Math.max(1,r.cb*0.01));st=m?"app":""}
-    if(m){m.forEach(o=>usedCB.add(o.id));cb[r.jour]={st,ops:m,banque:sum(m,o=>o.montant)}}
-    else cb[r.jour]={st:daysBetween(r.jour,t)<=5?"att":"ko",ops:[],banque:0}}
+  // --- CB (v57, d'après les vrais relevés Banque Populaire de CLAMART) : la banque passe le NET, le brut est sur la ligne suivante
+  //     (« BRUT 3 024,87E - COM 15,25E ») ; chaque TPE fait UNE remise par journée, dans l'ordre de leur numéro (le lundi : vendredi, samedi, dimanche).
+  //     On rattache donc, terminal par terminal, les remises d'une date aux journées de caisse juste avant, dans l'ordre.
+  //     Caisse − brut des remises = titres-restaurant payés par carte (passés au TPE, remboursés à part par Edenred, Up…) : presque rien le dimanche.
+  const usedCB=new Set(),cb={},cbDays=J.filter(r=>r.cb>0).map(r=>r.jour),aff={},parTpe={};
+  for(const o of bk.cb){const m=/REMISE (?:CB|CARTES?)\s+(\d{6,})\s+(\d{4,})/i.exec(o.lib||"");if(m)(parTpe[m[1]]=parTpe[m[1]]||[]).push({o,n:+m[2]})}
+  for(const L of Object.values(parTpe)){const pris=new Set(),parDate={};L.forEach(x=>(parDate[x.o.date]=parDate[x.o.date]||[]).push(x));
+    for(const D of Object.keys(parDate).sort()){const R2=parDate[D].sort((a,b)=>a.n-b.n),take=cbDays.filter(j=>j<D&&j>=cseAdd(D,-7)&&!pris.has(j)).slice(-R2.length),dec=R2.length-take.length;
+      R2.forEach((x,i)=>{const j=take[i-dec];if(j){pris.add(j);(aff[j]=aff[j]||[]).push(x.o);usedCB.add(x.o.id)}})}}
+  for(const r of J){if(!(r.cb>0))continue;let ops=aff[r.jour]||[];
+    if(!ops.length){const C2=bk.cb.filter(o=>!usedCB.has(o.id)&&o.date>=r.jour&&o.date<=cseAdd(r.jour,5)).map(o=>({...o,montant:cseBrut(o)})); // remises sans n° de terminal : ancienne méthode, sur le brut
+      const m=cseCombi(C2,r.cb);if(m){ops=m.map(x=>bk.cb.find(o=>o.id===x.id));ops.forEach(o=>usedCB.add(o.id))}}
+    if(ops.length){const br=Math.round(sum(ops,cseBrut)*100)/100,e=Math.round((r.cb-br)*100)/100;
+      const st=Math.abs(e)<=0.05||(e>0&&e<=Math.max(60,r.cb*0.2))?"ok":"app";
+      cb[r.jour]={st,ops,banque:br,trc:st==="ok"&&e>0.05?e:0}}
+    else cb[r.jour]={st:daysBetween(r.jour,t)<=5?"att":"ko",ops:[],banque:0,trc:0}}
   // --- espèces : chaque sac face à une journée (sac du jour, ou billets + pièces le même jour), dans les 12 jours avant le dépôt ---
   const usedJ=new Set(),usedS=new Set(),esp={};
   const sacs=bk.esp.slice();
@@ -974,13 +984,14 @@ function cseCalc(d,mag,y,k){const C=CSE.c[mag+"|"+y];if(!C||C.err)return C||null
   const enMois=r=>r.jour.slice(0,7)===k,dansAn=r=>r.jour.slice(0,4)===String(y)&&r.jour.slice(0,7)<=k;
   const bMois=c=>sum(bk[c].filter(o=>o.date.slice(0,7)===k),o=>o.montant),bAn=c=>sum(bk[c].filter(o=>o.date.slice(0,4)===String(y)&&o.date.slice(0,7)<=k),o=>o.montant);
   const JM=J.filter(enMois),JA=J.filter(dansAn);
-  const syn=[["cb","Cartes bancaires (CB)"],["esp","Espèces"],["tr","Titres-restaurant"],["chq","Chèques"],["uber","Uber et plateformes"],["g20","Carte G20 (fidélité DIAPAR)"],["bon","Bons d'achat"]].map(([c,nom])=>{
-    const cai=c==="uber"?null:sum(JM,r=>r[c]),caiA=c==="uber"?null:sum(JA,r=>r[c]),ban=c in bk?bMois(c):null,banA=c in bk?bAn(c):null;
+  const syn=[["cb","Cartes bancaires (CB)"],["esp","Espèces"],["tr","Titres-restaurant (papier + carte)"],["chq","Chèques"],["uber","Uber et plateformes"],["g20","Carte G20 (fidélité DIAPAR)"],["bon","Bons d'achat"]].map(([c,nom])=>{
+    const trc=r=>c==="tr"&&cb[r.jour]?cb[r.jour].trc||0:0;
+    const cai=c==="uber"?null:Math.round(sum(JM,r=>r[c]+trc(r))*100)/100,caiA=c==="uber"?null:Math.round(sum(JA,r=>r[c]+trc(r))*100)/100,ban=c in bk?bMois(c):null,banA=c in bk?bAn(c):null;
     if(c==="cb"||c==="esp"){const M=c==="cb"?cb:esp,v=st=>Math.round(sum(JM.filter(r=>M[r.jour]&&M[r.jour].st===st),r=>r[c]-(st==="app"?M[r.jour].banque:0))*100)/100;
       return{c,nom,cai,ban:Math.round(sum(JM,r=>M[r.jour]?M[r.jour].banque:0)*100)/100,ecart:Math.round((v("ko")+v("app"))*100)/100,att:v("att"),jour:1}}
     return{c,nom,cai,ban,ecart:cai!=null&&ban!=null?Math.round((cai-ban)*100)/100:null,att:caiA!=null&&banA!=null?Math.round((caiA-banA)*100)/100:null}});
-  const com=-sum(opsMois(d,k).filter(cseComCB),o=>o.montant);
-  return{J:JM,cb,esp,sacsLibres,cbLibres,syn,com,sorties:JM.flatMap(r=>r.sorties.map(x=>({...x,jour:r.jour}))),nJ:JM.length}}
+  const com=Math.round((-sum(opsMois(d,k).filter(cseComCB),o=>o.montant)+sum(bk.cb.filter(o=>o.date.slice(0,7)===k),o=>cseBrut(o)-o.montant))*100)/100,trcM=Math.round(sum(JM,r=>cb[r.jour]?cb[r.jour].trc||0:0)*100)/100;
+  return{J:JM,cb,esp,sacsLibres,cbLibres,syn,com,trcM,sorties:JM.flatMap(r=>r.sorties.map(x=>({...x,jour:r.jour}))),nJ:JM.length}}
 const cseEtat=st=>({ok:'<span class="pill cse-ok" title="Retrouvé à la banque">✅</span>',app:'<span class="pill cse-app" title="Retrouvé à peu près : petit écart">≈</span>',att:'<span class="pill cse-att" title="Pas encore arrivé, dans les délais">⏳</span>',ko:'<span class="pill cse-ko" title="Pas retrouvé à la banque">🔴</span>'}[st]||"");
 function vCaisse(){const d=D(),k=curK(),mag=S.store,y=S.year;cseCharger(mag,y);
   const head=periode(`<span class="sp"></span><span class="sub" style="margin:0">Caisse Casio de ${esc(storeNom())} face à la banque</span>`);
@@ -992,20 +1003,20 @@ function vCaisse(){const d=D(),k=curK(),mag=S.store,y=S.year;cseCharger(mag,y);
   const nOk=c=>R.J.filter(r=>R[c][r.jour]&&R[c][r.jour].st==="ok").length,nKo=c=>R.J.filter(r=>R[c][r.jour]&&R[c][r.jour].st==="ko").length,nAtt=c=>R.J.filter(r=>R[c][r.jour]&&R[c][r.jour].st==="att").length;
   const sE=R.syn.find(x=>x.c==="esp"),sC=R.syn.find(x=>x.c==="cb");
   const kpis=`<div class="grid kpis" style="margin-bottom:16px">
-    <div class="kpi"><span class="lbl">CB : journées retrouvées</span><span class="v">${nOk("cb")} / ${R.J.filter(r=>r.cb>0).length}</span><span class="d">${nKo("cb")?`<b class="neg">${nKo("cb")} manquante(s)</b>`:"aucune manquante"}${nAtt("cb")?" · "+nAtt("cb")+" en attente":""}${R.com?" · commissions "+e2(R.com):""}</span></div>
+    <div class="kpi"><span class="lbl">CB : journées retrouvées</span><span class="v">${nOk("cb")} / ${R.J.filter(r=>r.cb>0).length}</span><span class="d">${nKo("cb")?`<b class="neg">${nKo("cb")} manquante(s)</b>`:"aucune manquante"}${nAtt("cb")?" · "+nAtt("cb")+" en attente":""}${R.com?" · commissions "+e2(R.com):""}${R.trcM?" · TR carte "+e2(R.trcM):""}</span></div>
     <div class="kpi"><span class="lbl">Espèces : journées retrouvées</span><span class="v">${nOk("esp")} / ${R.J.filter(r=>r.esp>0).length}</span><span class="d">${nKo("esp")?`<b class="neg">${nKo("esp")} sac(s) non retrouvé(s)</b>`:"aucun manquant"}${nAtt("esp")?" · "+nAtt("esp")+" à déposer":""}</span></div>
     <div class="kpi"><span class="lbl">Espèces non retrouvées</span><span class="v ${Math.abs(sE.ecart||0)>=1?"neg":""}">${e2(sE.ecart)}</span><span class="d">caisse ${e2(sE.cai)} · sacs retrouvés ${e2(sE.ban)}${sE.att?" · à déposer "+e2(sE.att):""}</span></div>
     <div class="kpi"><span class="lbl">CB non retrouvées</span><span class="v ${Math.abs(sC.ecart||0)>=1?"neg":""}">${e2(sC.ecart)}</span><span class="d">caisse ${e2(sC.cai)} · remises retrouvées ${e2(sC.ban)}${sC.att?" · en attente "+e2(sC.att):""}</span></div></div>`;
-  const opsTxt=L=>L.map(o=>`${frD(o.date)} ${e2(o.montant)}`).join("<br>");
+  const opsTxt=L=>L.map(o=>`${frD(o.date)} ${e2(cseBrut(o))}`).join("<br>");
   const rows=R.J.map(r=>{const c=R.cb[r.jour],e=R.esp[r.jour],dj=new Date(r.jour+"T12:00:00Z").toLocaleDateString("fr-FR",{weekday:"short",timeZone:"UTC"});
     return `<tr><td class="l nowrap">${dj} ${frD(r.jour)}</td><td>${e2(r.ca)}</td>
-      <td>${r.cb?e2(r.cb):"—"}</td><td class="l nowrap">${c&&c.ops.length?opsTxt(c.ops):""}${c&&c.st==="app"?`<br><small class="neg">écart ${e2(r.cb-c.banque)}</small>`:""}</td><td>${c?cseEtat(c.st):""}</td>
+      <td>${r.cb?e2(r.cb):"—"}</td><td class="l nowrap">${c&&c.ops.length?opsTxt(c.ops):""}${c&&c.st==="app"?`<br><small class="neg">écart ${e2(r.cb-c.banque)}</small>`:""}${c&&c.trc?`<br><small class="muted" title="Payé par carte titre-restaurant au TPE, remboursé à part par Edenred, Up, Pluxee…">dont TR carte ${e2(c.trc)}</small>`:""}</td><td>${c?cseEtat(c.st):""}</td>
       <td>${r.esp?e2(r.esp):"—"}${r.sortiesT?`<br><small>sorties −${e2(r.sortiesT)}</small>`:""}</td><td class="l nowrap">${e&&e.sacs.length?e.sacs.map(s=>`déposé le ${frD(s.date)} : ${e2(s.montant)}`).join("<br>"):""}</td><td>${e?cseEtat(e.st):""}</td>
       <td class="muted">${[r.tr?"TR "+e2(r.tr):"",r.chq?"Chq "+e2(r.chq):"",r.g20?"G20 "+e2(r.g20):"",r.bon?"Bons "+e2(r.bon):"",r.autre?"Autre "+e2(r.autre):""].filter(Boolean).join(" · ")}</td></tr>`}).join("");
   const tot=`<tr class="tot"><td class="l">Total</td><td>${e2(sum(R.J,r=>r.ca))}</td><td>${e2(sC.cai)}</td><td class="l">${e2(sum(R.J,r=>R.cb[r.jour]?R.cb[r.jour].banque:0))}</td><td></td><td>${e2(sE.cai)}</td><td class="l">${e2(sum(R.J,r=>R.esp[r.jour]?R.esp[r.jour].banque:0))}</td><td></td><td></td></tr>`;
   const jour=`<div class="panel flush" style="margin-bottom:16px"><div class="band">Jour par jour — CB et espèces</div>
-    <div class="scroll"><table class="ops cse"><thead><tr><th class="l">Jour</th><th>CA caisse</th><th>CB caisse</th><th class="l">Remises CB (banque)</th><th></th><th>Espèces caisse</th><th class="l">Sac(s) déposé(s)</th><th></th><th class="l">Autres paiements</th></tr></thead><tbody>${rows}${tot}</tbody></table></div>
-    <div class="foot">✅ retrouvé · ≈ petit écart · ⏳ pas encore arrivé (CB : 5 jours, espèces : 7 jours) · 🔴 pas retrouvé. CB : remises des TPE du jour même au 5e jour suivant. Espèces : un sac par journée, ou un sac de billets + un sac de pièces déposés le même jour.</div></div>`;
+    <div class="scroll"><table class="ops cse"><thead><tr><th class="l">Jour</th><th>CA caisse</th><th>CB caisse</th><th class="l">Remises CB brutes (banque)</th><th></th><th>Espèces caisse</th><th class="l">Sac(s) déposé(s)</th><th></th><th class="l">Autres paiements</th></tr></thead><tbody>${rows}${tot}</tbody></table></div>
+    <div class="foot">✅ retrouvé · ≈ petit écart · ⏳ pas encore arrivé (CB : 5 jours, espèces : 7 jours) · 🔴 pas retrouvé. CB : montants bruts (avant commission) ; chaque terminal fait une remise par journée, rattachée dans l'ordre (le lundi : vendredi, samedi, dimanche). « dont TR carte » = titres-restaurant payés par carte au terminal, remboursés à part (comptés dans la ligne Titres-restaurant de la synthèse). Espèces : un sac par journée, ou un sac de billets + un sac de pièces déposés le même jour.</div></div>`;
   const libres=(R.cbLibres.length||R.sacsLibres.length)?`<div class="panel flush" style="margin-bottom:16px"><div class="band">À la banque, sans journée de caisse en face</div>
     <div class="scroll"><table class="ops"><thead><tr><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${[...R.cbLibres,...R.sacsLibres].sort((a,b)=>a.date<b.date?-1:1).map(o=>`<tr><td class="l nowrap">${frDate(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td>${e2(o.montant)}</td></tr>`).join("")}</tbody></table></div>
     <div class="foot">Remises CB ou sacs qui ne correspondent au centime à aucune journée : journée d'un autre mois, plusieurs journées dans un même sac, ou écart à regarder.</div></div>`:"";
