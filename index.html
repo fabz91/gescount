@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="53">
+<meta name="gc-version" content="54">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -512,7 +512,7 @@ details.note summary{cursor:pointer;font-weight:700}
     <button role="tab" data-tab="rel">Relevés</button>
     <button role="tab" data-tab="doc">Documents</button>
     <!-- v42 : onglet Fidélité déplacé dans GESMAR (après Emballage), demande du gérant le 17/12 -->
-    <button role="tab" data-tab="ana">Analyses</button>
+    <!-- v54 : ANALYSES fusionné dans TABLEAU DE BORD -->
 </nav>
 <div class="menu" id="storeMenu" role="menu" hidden></div>
 
@@ -564,7 +564,7 @@ const REGLES3=[["INTERIM","interim"],["CLAMART POLY","interim"],["EBARA","interi
 
 const S={store:"bredis",tab:"bord",year:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getFullYear(),month:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getMonth(), /* v32 : dernier mois complet */modal:false,modalPanel:null,
   empFilt:"actifs",editEmp:null,ficheEmp:null,editBul:null,bulImport:null,relImport:null,opFilt:"tout",opPole:"",opText:"",showRegles:false,editConge:null,locked:true};
-try{S.docVue=localStorage.getItem(LSP+"docVue")||"dossiers";S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc","ana"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
+try{S.docVue=localStorage.getItem(LSP+"docVue")||"dossiers";S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
 
 /* ---------- outils ---------- */
 const $=s=>document.querySelector(s);
@@ -874,7 +874,7 @@ function alertes(){const d=D(),t=todayISO(),k=curK(),out=[];
   {const yy=String(S.year),F=Object.values(d.justifs||{}).filter(j=>j.t==="fac"&&docDeLAn(j,yy)),nl=F.filter(j=>!j.statut).length,fc=F.filter(j=>formatChange(d,j)).length;
    if(fc)out.push({tab:"doc",niv:"r",txt:`${fc} document(s) d'un fournisseur connu ne se lisent plus (format changé ?)`,act:"doc:nonlus"});
    if(nl-fc>0)out.push({tab:"doc",niv:"o",txt:`${nl-fc} document(s) de la comptable non lu(s) (scans sans montant dans le nom…)`,act:"doc:nonlus"})}
-  const ab=abonnements(d,k).filter(a=>a.hausse&&a.date.slice(0,7)===k&&a.pole!=="sal"&&a.pole!=="virint");if(ab.length)out.push({tab:"ana",niv:"o",txt:`${ab.length} prélèvement(s) régulier(s) en hausse : ${ab.slice(0,3).map(a=>a.t).join(", ")}${ab.length>3?"…":""}`}); // v32 : sans les virements de salaires
+  const ab=abonnements(d,k).filter(a=>a.hausse&&a.date.slice(0,7)===k&&a.pole!=="sal"&&a.pole!=="virint");if(ab.length)out.push({tab:"bord",niv:"o",txt:`${ab.length} prélèvement(s) régulier(s) en hausse : ${ab.slice(0,3).map(a=>a.t).join(", ")}${ab.length>3?"…":""}`}); // v32 : sans les virements de salaires
   return out}
 
 /* ================= affichage ================= */
@@ -899,7 +899,7 @@ function render(){
   renderModal();
   const a=document.activeElement,aid=a&&a.id;
   if((S.tab==="bord"||S.tab==="emp")&&AUTH.token)chargerCaGesmar(S.store); // v32
-  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,ana:vAna}[S.tab]||vBord)();
+  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,ana:vBord}[S.tab]||vBord)();
   if(aid){const el=document.getElementById(aid);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
 }
 
@@ -988,7 +988,7 @@ const caV=(d,k)=>{const c=caInfo(d,k);return c?c.v:null};
 /* ---------- TABLEAU DE BORD ---------- */
 function dernierMois(d,quoi){const ks=quoi==='ops'?opsAll(d).map(o=>o.date.slice(0,7)):bulsOf(d).map(b=>b.mois);return ks.length?ks.sort().pop():null}
 function voirMois(k,txt){return k&&k!==curK()?`<button class="alink b" data-gomois="${k}" style="color:var(--green-2)">${txt||"Voir "+kLbl(k).toLowerCase()+" ›"}</button>`:""}
-function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=caV(d,k),caI=caInfo(d,k),eff=emps(d).filter(empActif).length;
+function vBord(){const d=D(),k=curK(),A=anaBlocs(d,k),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(d,kp),ca=caV(d,k),caI=caInfo(d,k),eff=emps(d).filter(empActif).length;
   const ops=opsMois(d,k).filter(o=>!isInterne(o)),dep=-sum(ops.filter(o=>o.montant<0),o=>o.montant),rec=sum(ops.filter(o=>o.montant>0),o=>o.montant);
   const opsP=opsMois(d,kp).filter(o=>!isInterne(o)),depP=-sum(opsP.filter(o=>o.montant<0),o=>o.montant);
   const sf=soldeFin(d,k),al=alertes(),nv=nouvelles(d,k).slice(0,8);
@@ -1003,8 +1003,14 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(
   <div style="margin-top:16px">${panEvoPoles(d,k)}</div>
   <div class="grid two" style="margin-top:16px">
     <div class="panel"><div class="band">À surveiller</div>${al.length?`<ul class="alist">${al.map(x=>`<li class="${x.niv}"><button class="alink" data-go="${x.tab}" ${x.act?`data-gofilt="${x.act}"`:""}>${esc(x.txt)}</button></li>`).join("")}</ul>`:`<div class="empty-state small">Rien à signaler pour ${MOIS[S.month].toLowerCase()} ${S.year}.</div>`}</div>
-    <div class="panel"><div class="band">Nouvelles dépenses du mois</div>${nv.length?`<div class="scroll"><table><thead><tr><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td>${e2(-o.montant)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Aucune dépense nouvelle repérée (il faut au moins deux mois de relevés).</div>`}</div>
+    ${A.nv}
   </div>
+  <div class="grid two" style="margin-top:16px">
+    ${A.ab}
+    ${A.tr}
+  </div>
+  ${A.ch}
+  <div style="margin-top:16px">${A.bc}</div>
 `}
 
 /* ---------- SALARIÉS (v18 : SALARIÉS + SALAIRES fusionnés, intérim compris) ---------- */
@@ -1146,31 +1152,16 @@ function panDepPoles(d,k){const kp=kAdd(k,-1),ops=opsMois(d,k).filter(o=>!isInte
    const nc=-sum(ops.filter(o=>!o.pole&&o.montant<0),o=>o.montant),ncp=-sum(opsP.filter(o=>!o.pole&&o.montant<0),o=>o.montant);if(nc>0||ncp>0)top.push({p:{id:"_nc",nom:"Non classé"},v:Math.max(0,nc),vp:Math.max(0,ncp)})}
   return `<div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr class="prow" data-polevoir="${x.p.id}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(x.p.nom+(x.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${enCours?`<span class="muted small">mois en cours</span>`:evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
 /* ---------- ANALYSES ---------- */
-function vAna(){const d=D(),k=curK(),k1=kAdd(k,-1),k2=kAdd(k,-2),pp=[parPole(d,k2),parPole(d,k1),parPole(d,k)];
-  const moy3=p=>{const v=[1,2,3].map(i=>parPole(d,kAdd(k,-i))[p]||0);return v.reduce((a,b)=>a+b,0)/3};
-  const rows=[...polesTri(d),{id:"",nom:"Non classé"}].filter(p=>p.id!=="virint").map(p=>({p,v:pp.map(x=>x[p.id]||0),m3:moy3(p.id)})).filter(r=>r.v.some(x=>x)||r.m3);
+function anaBlocs(d,k){const k1=kAdd(k,-1);
   const ms=Array.from({length:12},(_,i)=>kAdd(k,i-11)),dep=ms.map(x=>-sum(opsMois(d,x).filter(o=>o.montant<0&&!isInterne(o)),o=>o.montant)),rec=ms.map(x=>sum(opsMois(d,x).filter(o=>o.montant>0&&!isInterne(o)),o=>o.montant));
-  const nv=nouvelles(d,k),dis=disparues(d,k),ab=abonnements(d,k),db=doublons(d,k),frais=ms.map(x=>-(parPole(d,x).banque||0));
+  const nv=nouvelles(d,k),ab=abonnements(d,k),frais=ms.map(x=>-(parPole(d,x).banque||0));
   const sf=soldeFin(d,k),salNet=masse(d,k).net||masse(d,k1).net,soc=-(parPole(d,k).soc||parPole(d,k1).soc||0);
   const prev=ab.filter(a=>a.pole!=="sal"&&a.pole!=="march"&&a.pole!=="virint").map(a=>({t:a.t,j:a.jour,m:a.moy}));const prevT=sum(prev,x=>x.m)+salNet+(prev.some(x=>/URSSAF/.test(x.t))?0:soc);
-  const other=MAGS.find(m=>m.id!==S.store),od=STORE[other.id],po=parPole(od,k),pm=pp[2];
+  const other=MAGS.find(m=>m.id!==S.store),od=STORE[other.id],po=parPole(od,k),pm=parPole(d,k);
   const signe=(p,v)=>p.id==="recet"?v:-v;
-  return `${periode()}
-  ${panDepPoles(d,k)}
-  <div class="grid two" style="margin-top:16px">
-    <div class="panel"><div class="band">Nouvelles dépenses (jamais vues avant)</div>${nv.length?`<table><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td class="l small">${esc(poleNom(d,o.pole))}</td><td><b>${e2(-o.montant)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty-state small">Aucune.</div>`}</div>
-    <div class="panel"><div class="band">Dépenses disparues ce mois</div>${dis.length?`<table><tbody>${dis.map(x=>`<tr><td class="l">${esc(x.t)}</td><td class="l small">${esc(poleNom(d,x.pole))}</td><td>env. ${e0(x.moy)} / mois</td></tr>`).join("")}</tbody></table><p class="note">Présentes les 3 mois d'avant, absentes ce mois-ci.</p>`:`<div class="empty-state small">Aucune.</div>`}</div>
-  </div>
-  <div class="grid two" style="margin-top:16px">
-    <div class="panel"><div class="band">Prélèvements réguliers</div>${ab.length?`<div class="scroll"><table><thead><tr><th class="l">Fournisseur</th><th class="l">Pôle</th><th>Précédent</th><th>Dernier</th><th>Hausse</th></tr></thead><tbody>${ab.map(a=>`<tr><td class="l">${esc(a.t)}</td><td class="l small">${esc(poleNom(d,a.pole))}</td><td>${e2(a.avant)}</td><td>${e2(a.dernier)}</td><td>${a.hausse?`<span class="neg">▲ +${(a.hausse*100).toFixed(1).replace(".",",")} %</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Il faut au moins 3 mois de relevés.</div>`}</div>
-    <div class="panel"><div class="band">Doublons possibles</div>${db.length?`<table><tbody>${db.map(([a,b])=>`<tr><td class="l">${frD(a.date)} et ${frD(b.date)}</td><td class="l lib">${esc(a.lib)}</td><td><b>${e2(-a.montant)}</b></td></tr>`).join("")}</tbody></table><p class="note">Même fournisseur, même montant, à moins de 3 jours d'écart : vérifiez que ce n'est pas un prélèvement en double.</p>`:`<div class="empty-state small">Aucun doublon repéré.</div>`}</div>
-  </div>
-  <div class="panel" style="margin-top:16px"><div class="band">Dépenses et recettes sur 12 mois</div>${dep.some(x=>x)||rec.some(x=>x)?bars(ms.map(kShort),[{n:"Dépenses",c:C2,v:dep},{n:"Recettes",c:C1,v:rec}],e0):`<div class="empty-state small">Pas encore de relevés.</div>`}
-    ${frais.some(x=>x)?`<p class="note">Frais bancaires sur 12 mois : <b>${e0(sum(frais))}</b> (ce mois-ci ${e0(frais[11])}).</p>`:""}</div>
-  <div class="grid two" style="margin-top:16px">
-    <div class="panel"><div class="band">BREDIS / CLAMART — ${MOIS[S.month]}</div>${Object.keys(pm).length||Object.keys(po).length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${esc(storeNom())}</th><th>${esc(other.nom)}</th></tr></thead><tbody>${polesTri(d).filter(p=>p.id!=="virint"&&(pm[p.id]||po[p.id])).map(p=>`<tr><td class="l">${esc(p.nom)}</td><td>${e0(signe(p,pm[p.id]||0))}</td><td>${e0(signe(p,po[p.id]||0))}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Pas de relevés ce mois-ci pour les deux magasins.</div>`}</div>
-    <div class="panel"><div class="band">Prévision de trésorerie (30 jours)</div>${sf?`<table><tbody><tr><td class="l">Solde au ${frDate(sf.au)}</td><td><b>${e0(sf.v)}</b></td></tr>${prev.slice(0,10).map(x=>`<tr><td class="l small">Prélèvement ${esc(x.t)} (vers le ${x.j})</td><td>−${e0(x.m)}</td></tr>`).join("")}${prev.length>10?`<tr><td class="l small">… et ${prev.length-10} autres</td><td>−${e0(sum(prev.slice(10),x=>x.m))}</td></tr>`:""}${salNet?`<tr><td class="l small">Salaires nets</td><td>−${e0(salNet)}</td></tr>`:""}${soc&&!prev.some(x=>/URSSAF/.test(x.t))?`<tr><td class="l small">Charges sociales</td><td>−${e0(soc)}</td></tr>`:""}<tr class="tot"><td class="l">Solde prévu (sans les recettes)</td><td>${e0(sf.v-prevT)}</td></tr></tbody></table><p class="note">Estimation : prélèvements réguliers, salaires et charges du dernier mois, sans compter les recettes et les achats de marchandises.</p>`:`<div class="empty-state small">Importez un relevé avec son solde.</div>`}</div>
-  </div>`}
+  return {nv:`<div class="panel"><div class="band">Nouvelles dépenses (jamais vues avant)</div>${nv.length?`<table><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td class="l small">${esc(poleNom(d,o.pole))}</td><td><b>${e2(-o.montant)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty-state small">Aucune.</div>`}</div>`,ab:`<div class="panel"><div class="band">Prélèvements réguliers</div>${ab.length?`<div class="scroll"><table><thead><tr><th class="l">Fournisseur</th><th class="l">Pôle</th><th>Précédent</th><th>Dernier</th><th>Hausse</th></tr></thead><tbody>${ab.map(a=>`<tr><td class="l">${esc(a.t)}</td><td class="l small">${esc(poleNom(d,a.pole))}</td><td>${e2(a.avant)}</td><td>${e2(a.dernier)}</td><td>${a.hausse?`<span class="neg">▲ +${(a.hausse*100).toFixed(1).replace(".",",")} %</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Il faut au moins 3 mois de relevés.</div>`}</div>`,ch:`<div class="panel" style="margin-top:16px"><div class="band">Dépenses et recettes sur 12 mois</div>${dep.some(x=>x)||rec.some(x=>x)?bars(ms.map(kShort),[{n:"Dépenses",c:C2,v:dep},{n:"Recettes",c:C1,v:rec}],e0):`<div class="empty-state small">Pas encore de relevés.</div>`}
+    ${frais.some(x=>x)?`<p class="note">Frais bancaires sur 12 mois : <b>${e0(sum(frais))}</b> (ce mois-ci ${e0(frais[11])}).</p>`:""}</div>`,bc:`<div class="panel"><div class="band">BREDIS / CLAMART — ${MOIS[S.month]}</div>${Object.keys(pm).length||Object.keys(po).length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${esc(storeNom())}</th><th>${esc(other.nom)}</th></tr></thead><tbody>${polesTri(d).filter(p=>p.id!=="virint"&&(pm[p.id]||po[p.id])).map(p=>`<tr><td class="l">${esc(p.nom)}</td><td>${e0(signe(p,pm[p.id]||0))}</td><td>${e0(signe(p,po[p.id]||0))}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Pas de relevés ce mois-ci pour les deux magasins.</div>`}</div>`,tr:`<div class="panel"><div class="band">Prévision de trésorerie (30 jours)</div>${sf?`<table><tbody><tr><td class="l">Solde au ${frDate(sf.au)}</td><td><b>${e0(sf.v)}</b></td></tr>${prev.slice(0,10).map(x=>`<tr><td class="l small">Prélèvement ${esc(x.t)} (vers le ${x.j})</td><td>−${e0(x.m)}</td></tr>`).join("")}${prev.length>10?`<tr><td class="l small">… et ${prev.length-10} autres</td><td>−${e0(sum(prev.slice(10),x=>x.m))}</td></tr>`:""}${salNet?`<tr><td class="l small">Salaires nets</td><td>−${e0(salNet)}</td></tr>`:""}${soc&&!prev.some(x=>/URSSAF/.test(x.t))?`<tr><td class="l small">Charges sociales</td><td>−${e0(soc)}</td></tr>`:""}<tr class="tot"><td class="l">Solde prévu (sans les recettes)</td><td>${e0(sf.v-prevT)}</td></tr></tbody></table><p class="note">Estimation : prélèvements réguliers, salaires et charges du dernier mois, sans compter les recettes et les achats de marchandises.</p>`:`<div class="empty-state small">Importez un relevé avec son solde.</div>`}</div>`}}
+const vAna=()=>vBord(); // v54 : ANALYSES fusionné dans TABLEAU DE BORD (sans dépenses par pôle, dépenses disparues, doublons)
 
 /* ================= lecture des PDF et CSV ================= */
 let PDFLIB=null;
