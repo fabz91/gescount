@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="50">
+<meta name="gc-version" content="51">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -447,7 +447,8 @@ button.rcell{cursor:pointer}button.rcell:hover{border-color:var(--fg)}
 .rcell.ok{background:var(--good-soft);color:var(--good);border-color:var(--good)}.rcell.ecart{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
 .rcell.manq{background:transparent;color:var(--bad);border:1px dashed var(--bad)}.rcell.fut,.rcell.vide{border-style:dotted;opacity:.55}
 .rcell .s{font-weight:500;font-size:10.5px}
-.jbox.rview{max-width:980px}.mdch{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-bottom:8px}.mdlines{max-height:calc(100vh - 300px);overflow:auto;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px;font:12px/1.7 ui-monospace,Consolas,monospace;background:var(--surface,#fff)}.mdlines .ml{white-space:pre-wrap}.mdpg{font:700 11px var(--body,system-ui);color:var(--muted);margin:6px 0 2px;border-top:1px dashed var(--line,#ccc)}.mtok{font:inherit;border:1px solid #9bc7a6;background:#eaf6ee;border-radius:4px;padding:0 3px;cursor:pointer;color:inherit}.mtok.d{border-color:#9fb8e6;background:#eaf0fb}.mtok.c{border-color:#d9c58f;background:#fbf5e4}.mtok:disabled{border-color:transparent;background:none;cursor:default}.mtok.sel{background:#237a3b;color:#fff;border-color:#237a3b}.rvpages{overflow:auto;max-height:calc(100vh - 170px);background:#8a8f8c;padding:10px;border-radius:8px}
+.jbox.rview{max-width:980px}
+tr.prow{cursor:pointer}tr.prow:hover td{background:var(--sunk)}.ptab tr.pop td{border-top:2px solid var(--line)}.ptab tr.pdoc td{font-size:13px;color:var(--muted);border-top:0;padding-top:3px;padding-bottom:3px}.ptab tr.pdoc td:nth-child(2){padding-left:22px}.ptab tr.ptot td{border-top:2px solid var(--fg)}.mdch{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-bottom:8px}.mdlines{max-height:calc(100vh - 300px);overflow:auto;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px;font:12px/1.7 ui-monospace,Consolas,monospace;background:var(--surface,#fff)}.mdlines .ml{white-space:pre-wrap}.mdpg{font:700 11px var(--body,system-ui);color:var(--muted);margin:6px 0 2px;border-top:1px dashed var(--line,#ccc)}.mtok{font:inherit;border:1px solid #9bc7a6;background:#eaf6ee;border-radius:4px;padding:0 3px;cursor:pointer;color:inherit}.mtok.d{border-color:#9fb8e6;background:#eaf0fb}.mtok.c{border-color:#d9c58f;background:#fbf5e4}.mtok:disabled{border-color:transparent;background:none;cursor:default}.mtok.sel{background:#237a3b;color:#fff;border-color:#237a3b}.rvpages{overflow:auto;max-height:calc(100vh - 170px);background:#8a8f8c;padding:10px;border-radius:8px}
 .rvpages canvas{display:block;margin:0 auto 10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
 .rvbtns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .jbox{background:var(--surface,#fff);color:var(--fg,#18231b);border-radius:12px;max-width:760px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
@@ -1008,7 +1009,7 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(
     <div class="panel"><div class="band">À surveiller</div>${al.length?`<ul class="alist">${al.map(x=>`<li class="${x.niv}"><button class="alink" data-go="${x.tab}" ${x.act?`data-gofilt="${x.act}"`:""}>${esc(x.txt)}</button></li>`).join("")}</ul>`:`<div class="empty-state small">Rien à signaler pour ${MOIS[S.month].toLowerCase()} ${S.year}.</div>`}</div>
     <div class="panel"><div class="band">Nouvelles dépenses du mois</div>${nv.length?`<div class="scroll"><table><thead><tr><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td>${e2(-o.montant)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Aucune dépense nouvelle repérée (il faut au moins deux mois de relevés).</div>`}</div>
   </div>
-  <div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr><td class="l">${esc(x.p.nom+(x.p.id==="interim"?" (TTC payé)":""))}</td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${enCours?`<span class="muted small">mois en cours</span>`:evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
+  <div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr class="prow" data-polevoir="${x.p.id}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(x.p.nom+(x.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${enCours?`<span class="muted small">mois en cours</span>`:evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
 
 /* ---------- SALARIÉS (v18 : SALARIÉS + SALAIRES fusionnés, intérim compris) ---------- */
 function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(S.ficheEmp);
@@ -2259,6 +2260,32 @@ function justifCarte(j,id){const L=[];
     <div class="jinfo">${L.map(([a,b])=>`<div><span class="muted">${esc(a)} :</span> ${esc(b)}</div>`).join("")}<div class="small muted" title="${esc(j.rel||"")}">📄 ${esc(j.fichier||"")}</div></div>
     ${j.t==="diapar"&&j.pieces&&j.pieces.length?`<table class="jpieces"><thead><tr><th class="l">Pièce</th><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${j.pieces.map(p=>`<tr><td class="l">${esc(p[0])}</td><td class="l">${frD(p[1])}</td><td class="l">${esc(p[2])}</td><td class="${p[3]<0?"pos":""}">${e2(p[3])}</td></tr>`).join("")}</tbody></table>`:""}
     <div class="jthumbs" data-jth="${id}"><span class="small muted">Chargement du PDF…</span></div></div>`}
+/* v51 : TABLEAU DE BORD — clic sur un pôle : ses opérations bancaires du mois, avec les factures rapprochées (total + détail) */
+function poleAutres(d,k){const pp=parPole(d,k),ppp=parPole(d,kAdd(k,-1));return new Set(polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({id:p.id,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v).slice(8).map(x=>x.id))}
+function ouvrirPole(pid){const mag=S.store;let k=curK(),tri="date";const aut=pid==="_autres"?poleAutres(D(),k):null;
+  const ov=document.createElement("div");ov.className="jover";ov.id="jpole";
+  const dessiner=()=>{const d=D(),R=rappro(d),auto=salaireAuto(d);
+    const nom=pid==="_nc"?"Non classé":pid==="_autres"?"Autres pôles":poleNom(d,pid);
+    const ops=opsMois(d,k).filter(o=>pid==="_nc"?!o.pole&&o.montant<0:pid==="_autres"?aut.has(o.pole):o.pole===pid);
+    ops.sort((a,b)=>tri==="mt"?a.montant-b.montant:(a.date<b.date?-1:a.date>b.date?1:0));
+    const tot=-sum(ops,o=>o.montant),nJ=ops.filter(o=>o.montant<0&&etatJustif(o,R,auto)==="ok").length,nD=ops.filter(o=>o.montant<0).length;
+    const pill=o=>{const e=etatJustif(o,R,auto);return e==="ok"?`<span class="pill okp">✓ justifié</span>`:e==="part"?`<span class="pill warnp">en partie</span>`:e==="ko"?`<span class="pill warnp">sans facture</span>`:`<span class="muted small">remboursement</span>`};
+    const docs=o=>{const out=[],r=R[o.id],a=auto[o.id];
+      if(a)out.push(`<tr class="pdoc"><td></td><td class="l">↳ Bulletin de paie · ${esc(empNom(d.employes[a.emp]))} (${esc(kLbl(a.mois).toLowerCase())})</td><td>${e2(a.net)}</td><td></td></tr>`);
+      if(o.pointe)out.push(`<tr class="pdoc"><td></td><td class="l">↳ Pointé à la main${o.pointe.note?" · "+esc(o.pointe.note):""}</td><td></td><td></td></tr>`);
+      for(const id of (r&&r.js)||[]){const j=d.justifs[id];if(!j)continue;const av=j.nat==="avoir",m=j.t==="fac"?(j.ttc!=null?(av?-1:1)*j.ttc:null):Math.abs(j.montant||0);
+        const lib=j.t==="fac"?esc(j.four||"Facture")+(av?" (avoir)":"")+(j.num?" · n° "+esc(j.num):""):j.t==="diapar"?"Relevé DIAPAR "+esc(j.rlc||"")+((j.pieces||[]).length?" · "+j.pieces.length+" pièce(s)":""):j.t==="lcr"?"Avis LCR"+((j.effets||[]).length?" · "+j.effets.length+" effet(s)":""):j.t==="cyber"?"Virement Cyber+ · "+esc(j.benef||""):"Justificatif";
+        out.push(`<tr class="pdoc"><td class="l small">${j.date?frDate(j.date):""}</td><td class="l">↳ ${lib}<div class="small muted">${esc(j.fichier||"")}</div></td><td>${m!=null?e2(m):"—"}</td><td><button class="btn small" data-piece="${mag}|${id}">📄 Voir</button></td></tr>`)}
+      return out.join("")};
+    ov.innerHTML=`<div class="jbox rview" role="dialog" aria-label="Pôle ${esc(nom)}"><div class="jtop"><div class="jop"><b>${esc(nom)} — ${esc(kLbl(k).toLowerCase())}</b><div class="small muted">${ops.length} opération(s) · total <b>${e2(tot)}</b>${nD?` · ${nJ}/${nD} avec justificatif`:""}${pid==="interim"?" · montants TTC payés":""}${pid==="_autres"?" · "+[...aut].map(x=>esc(poleNom(d,x))).join(", "):""}</div></div>
+      <div class="rvbtns"><button class="btn small" data-pm="-1" title="Mois précédent">‹</button><button class="btn small" data-pm="1" title="Mois suivant">›</button><button class="btn small" data-ptri="1" title="Trier">${tri==="date"?"Tri : date":"Tri : montant"}</button></div><button class="x" data-jclose="1" aria-label="Fermer">✕</button></div>
+      ${ops.length?`<div class="scroll"><table class="ptab"><thead><tr><th class="l">Date</th><th class="l">Opération / factures</th><th>Montant</th><th></th></tr></thead><tbody>${ops.map(o=>`<tr class="pop"><td class="l nowrap"><button class="alink" data-docop="${o.id}" title="Ouvrir dans BANQUE">${frDate(o.date)}</button></td><td class="l"><b>${esc(o.lib)}</b>${pid==="_autres"?` <span class="muted small">· ${esc(poleNom(d,o.pole))}</span>`:""}</td><td><b class="${o.montant>0?"pos":""}">${e2(-o.montant)}</b></td><td class="nowrap">${pill(o)}</td></tr>${docs(o)}`).join("")}
+      <tr class="ptot"><td></td><td class="l"><b>Total ${esc(nom)}</b></td><td><b>${e2(tot)}</b></td><td></td></tr></tbody></table></div>`:`<div class="empty-state small">Aucune opération pour ce pôle en ${esc(kLbl(k).toLowerCase())}.</div>`}</div>`};
+  ov.addEventListener("click",e=>{if(e.target===ov||e.target.closest("[data-jclose]")){ov.remove();return}
+    const m=e.target.closest("[data-pm]");if(m){k=kAdd(k,+m.dataset.pm);dessiner();return}
+    if(e.target.closest("[data-ptri]")){tri=tri==="date"?"mt":"date";dessiner();return}
+    if(e.target.closest("[data-docop]"))ov.remove()});
+  document.getElementById("jpole")?.remove();dessiner();document.body.appendChild(ov)}
 async function ouvrirJustifs(opId){const d=D(),mag=S.store,o=d.ops[opId];if(!o)return;const R=rappro(d),auto=salaireAuto(d),r=R[opId],a=auto[opId];
   const ov=document.createElement("div");ov.className="jover";ov.id="jover";
   const cartes=[];if(o.pointe)cartes.push(`<div class="jcard"><div class="jhead"><b>Pointé à la main</b></div><div class="jinfo">le ${frDate(o.pointe.le)}${o.pointe.note?" · "+esc(o.pointe.note):""}</div></div>`);
@@ -2357,6 +2384,7 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
 /* ================= événements ================= */
 function readForm(pre,keys){const o={};keys.forEach(k=>{const el=$("#"+pre+k);if(el)o[k]=el.value.trim()});return o}
 document.addEventListener("click",async e=>{
+  {const pv=e.target.closest("[data-polevoir]");if(pv){ouvrirPole(pv.dataset.polevoir);return}} // v51
   {const dd=e.target.closest("[data-docdir]");if(dd&&!e.target.closest("[data-doctog],[data-piece],[data-docmod],[data-docop]")){S.docDir=dd.dataset.docdir;if(S.docText){S.docText=""}render();return}
    const dt=e.target.closest("[data-doctog]");if(dt){S.docOuv=S.docOuv||{};S.docOuv[dt.dataset.doctog]=!S.docOuv[dt.dataset.doctog];render();return}
    const dv=e.target.closest("[data-docvue]");if(dv){S.docVue=dv.dataset.docvue;try{localStorage.setItem(LSP+"docVue",S.docVue)}catch(_){};render();return}} // v50
