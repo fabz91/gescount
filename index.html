@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="49">
+<meta name="gc-version" content="50">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -563,7 +563,7 @@ const REGLES3=[["INTERIM","interim"],["CLAMART POLY","interim"],["EBARA","interi
 
 const S={store:"bredis",tab:"bord",year:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getFullYear(),month:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getMonth(), /* v32 : dernier mois complet */modal:false,modalPanel:null,
   empFilt:"actifs",editEmp:null,ficheEmp:null,editBul:null,bulImport:null,relImport:null,opFilt:"tout",opPole:"",opText:"",showRegles:false,editConge:null,locked:true};
-try{S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc","ana"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
+try{S.docVue=localStorage.getItem(LSP+"docVue")||"dossiers";S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc","ana"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
 
 /* ---------- outils ---------- */
 const $=s=>document.querySelector(s);
@@ -2039,6 +2039,31 @@ function docItems(d,pay){const out=[],T=todayISO(),sur=rlcFacs(d),finOps=Object.
       if(du&&du>T)x.mode="ech";else if(du&&finOps&&du>docAdd(finOps,-2))x.mode="rel"}
     x.etat=!x.statut?(x.fc?"fc":"nonlu"):x.statut==="verif"?"verif":x.statut==="nom"?"nom":"ok";out.push(x)}
   return out}
+/* v50 : DOCUMENTS en DOSSIERS — l'arborescence de la comptable (chemin x.rel du dossier des justificatifs), comme l'explorateur Windows.
+   Arbre à gauche, contenu du dossier à droite (sous-dossiers puis documents), barre d'adresse cliquable. Les filtres s'appliquent :
+   un dossier sans document correspondant disparaît. Recherche = dans le dossier ouvert ET ses sous-dossiers. Vue « Liste » = l'ancien affichage. */
+const DOC_HORS="Hors dossiers de la comptable";
+function docSegs(x){const r=String(x.rel||"").split(/[\/\\]/).filter(Boolean);if(!r.length)return[DOC_HORS];r.pop();return r}
+function docArbre(L){const R={n:"",k:"",sub:{},docs:[],tot:0,t:[]};
+  for(const x of L){let c=R;c.tot++;c.t.push(x);let p="";for(const sg of docSegs(x)){p=p?p+"/"+sg:sg;c=c.sub[sg]=c.sub[sg]||{n:sg,k:p,sub:{},docs:[],tot:0,t:[]};c.tot++;c.t.push(x)}c.docs.push(x)}return R}
+const docSubs=c=>Object.values(c.sub).sort((a,b)=>(a.n===DOC_HORS)-(b.n===DOC_HORS)||a.n.localeCompare(b.n,"fr",{numeric:true,sensitivity:"base"}));
+function docTrouve(R,k){if(!k)return R;let c=R;for(const sg of k.split("/")){if(!c.sub[sg])return null;c=c.sub[sg]}return c}
+function docExplo(L,lig,sumT,q){const R=docArbre(L);let k=S.docDir||"",cur=docTrouve(R,k);
+  while(!cur&&k){k=k.includes("/")?k.slice(0,k.lastIndexOf("/")):"";cur=docTrouve(R,k)} // dossier vidé par les filtres : on remonte
+  const O=S.docOuv=S.docOuv||{};O[""]=true;{let p="";for(const sg of (k?k.split("/"):[])){p=p?p+"/"+sg:sg;O[p]=true}}
+  const noeud=(c,dep)=>{const subs=docSubs(c),ouv=!!O[c.k],on=c.k===k;
+    return `<div class="dnode${on?" on":""}" style="padding-left:${dep*14}px">${subs.length?`<button class="dtw" data-doctog="${esc(c.k)}" aria-label="${ouv?"Replier":"Déplier"}">${ouv?"▾":"▸"}</button>`:`<span class="dtw"></span>`}<button class="dn" data-docdir="${esc(c.k)}" title="${esc(c.k)}">${c.n===DOC_HORS?"🌐":ouv&&subs.length?"📂":"📁"} ${esc(c.n)} <span class="muted small">${c.tot}</span></button></div>${ouv?subs.map(s=>noeud(s,dep+1)).join(""):""}`};
+  const segs=k?k.split("/"):[];let acc="";
+  const addr=`<div class="daddr"><button class="btn small" data-docdir="${esc(segs.slice(0,-1).join("/"))}" ${k?"":"disabled"} title="Dossier parent">⬆</button><div class="dcrumbs"><button data-docdir="">🗂 Comptable ${esc(storeNom())}</button>${segs.map(sg=>{acc=acc?acc+"/"+sg:sg;return `<span class="muted">›</span><button data-docdir="${esc(acc)}">${esc(sg)}</button>`}).join("")}</div></div>`;
+  const nc=11,fold=c=>`<tr class="dfold" data-docdir="${esc(c.k)}"><td class="l" colspan="6">${c.n===DOC_HORS?"🌐":"📁"} <b>${esc(c.n)}</b> <span class="muted small">· ${docSubs(c).length?docSubs(c).length+" dossier(s) · ":""}${c.tot} doc.</span></td><td><b>${e2(sumT(c.t))}</b></td><td class="l muted small" colspan="4">Ouvrir ›</td></tr>`;
+  let body="",n=0;
+  if(q){const G={};for(const x of cur.t){const f=docSegs(x).join("/");(G[f]=G[f]||[]).push(x)}
+    for(const f of Object.keys(G).sort((a,b)=>a.localeCompare(b,"fr",{numeric:true}))){if(n>=500)break;body+=`<tr class="dgrp" data-docdir="${esc(f)}" style="cursor:pointer"><td class="l" colspan="6">📁 <b>${esc(f.split("/").join(" › ")||"(racine)")}</b> <span class="muted">· ${G[f].length} doc.</span></td><td><b>${e2(sumT(G[f]))}</b></td><td colspan="4"></td></tr>`;for(const x of G[f]){if(n++>=500)break;body+=lig(x)}}}
+  else{body=docSubs(cur).map(fold).join("");for(const x of cur.docs){if(n++>=500)break;body+=lig(x)}}
+  const titre=q?`Recherche dans « ${esc(cur.n||"Comptable")} » et ses sous-dossiers`:esc(cur.n||"Dossiers de la comptable");
+  return `<div class="panel flush"><div class="band">${titre} · ${cur.tot} doc. · ${e2(sumT(cur.t))} TTC</div>${addr}
+  <div class="dexp"><nav class="dtree" aria-label="Dossiers">${noeud({n:"Comptable "+storeNom(),k:"",sub:R.sub,tot:R.tot},0).replace('data-doctog=""','data-doctog="" hidden')}</nav>
+  <div class="dright">${body?`<div class="scroll"><table><thead><tr><th class="l">Date</th><th class="l">Nom</th><th class="l">Catégorie</th><th class="l">N°</th><th>HT</th><th>TVA</th><th>TTC</th><th class="l">Échéance</th><th class="l">Payée le</th><th class="l">Lecture</th><th></th></tr></thead><tbody>${body}</tbody></table></div>${n>500?`<p class="note" style="margin:8px">500 premiers documents affichés : affinez avec les filtres.</p>`:""}`:`<div class="empty-state small">${L.length?"Dossier vide pour ces filtres.":"Aucun document."}</div>`}</div></div></div>`}
 function vDoc(){const d=D(),y=String(S.year),pay=payeesPar(d),q=nk(S.docText||""),T=todayISO(),finOpsV=Object.values(d.ops||{}).reduce((m,o)=>o.date&&o.date>m?o.date:m,"");
   const F=S.docFl=S.docFl||{};
   // ancien filtre (lien du tableau de bord « doc:nonlus », etc.)
@@ -2085,24 +2110,30 @@ function vDoc(){const d=D(),y=String(S.year),pay=payeesPar(d),q=nk(S.docText||""
     shown.forEach(x=>{const g=grpOf(x);if(g!==last){last=g;body+=`<tr class="dgrp"><td class="l" colspan="6"><b>${esc(g)}</b> <span class="muted">· ${tots[g].n} doc.</span></td><td><b>${e2(tots[g].t)}</b></td><td colspan="4"></td></tr>`}body+=lig(x)})}
   else body=shown.map(lig).join("");
   const fOpts=Object.entries(fours).sort((a,b)=>b[1].t-a[1].t);
-  return `<style>.dfrow{display:flex;gap:8px;align-items:flex-start;margin:4px 0}.dflab{min-width:84px;font-weight:700;font-size:13px;padding-top:7px;color:var(--muted,#666)}.dfsels{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 12px}.dfsel{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700}.dfsel select{min-width:150px;max-width:260px}th.dsort{cursor:pointer;user-select:none}th.dsort:hover{text-decoration:underline}tr.dgrp td{background:var(--sunk);color:var(--fg);border-top:2px solid var(--line,#ccc)}.pill.dty{background:#e7eefb;color:#2753a6}@media(max-width:640px){.dfrow{flex-direction:column;gap:2px}.dflab{padding-top:0}}</style>
+  const VUE=S.docVue||"dossiers",DX=VUE==="dossiers",plus=["four","cat","mois","mt","ech"].filter(k=>F[k]).length;
+  return `<style>.dvue{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:8px}.dvue button{border:0;background:none;color:inherit;font:700 13px var(--body);padding:6px 10px;cursor:pointer}.dvue button[aria-pressed=true]{background:var(--green);color:#fff}
+  .daddr{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}.dcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:1;min-width:0;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:3px 6px}.dcrumbs button{border:0;background:none;color:inherit;font:600 13px var(--body);padding:3px 5px;border-radius:5px;cursor:pointer}.dcrumbs button:hover{background:var(--line)}
+  .dexp{display:grid;grid-template-columns:270px minmax(0,1fr)}.dtree{border-right:1px solid var(--line);padding:8px 6px;max-height:72vh;overflow:auto;background:var(--sunk)}.dnode{display:flex;align-items:center}.dnode button{border:0;background:none;color:inherit;font:13px var(--body);cursor:pointer;padding:3px 4px;border-radius:6px}.dnode .dtw{width:20px;flex:none;text-align:center;color:var(--muted)}.dnode .dn{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dnode .dn:hover{background:var(--line)}.dnode.on>.dn{background:var(--green);color:#fff}.dnode.on>.dn .muted{color:#fff}
+  tr.dfold{cursor:pointer}tr.dfold:hover td{background:var(--sunk)}details.dplus>summary{cursor:pointer;font-weight:700;font-size:13px;margin:6px 0}
+  @media(max-width:640px){.dexp{grid-template-columns:1fr}.dtree{display:none}}
+  .dfrow{display:flex;gap:8px;align-items:flex-start;margin:4px 0}.dflab{min-width:84px;font-weight:700;font-size:13px;padding-top:7px;color:var(--muted,#666)}.dfsels{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 12px}.dfsel{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700}.dfsel select{min-width:150px;max-width:260px}th.dsort{cursor:pointer;user-select:none}th.dsort:hover{text-decoration:underline}tr.dgrp td{background:var(--sunk);color:var(--fg);border-top:2px solid var(--line,#ccc)}.pill.dty{background:#e7eefb;color:#2753a6}@media(max-width:640px){.dfrow{flex-direction:column;gap:2px}.dflab{padding-top:0}}</style>
   <div class="periode"><button class="nav" data-relan="-1" aria-label="Année précédente">‹</button><b style="font:800 20px var(--display);padding:0 6px">${y}</b><button class="nav" data-relan="1" aria-label="Année suivante">›</button><span class="sp"></span>
-    <input id="docText" type="search" placeholder="Fournisseur, n°, montant, fichier…" value="${esc(S.docText||"")}" style="width:280px;max-width:100%">${nAct?`<button class="btn small" data-docreset="1" style="margin-left:8px">↺ Effacer les filtres (${nAct})</button>`:""}</div>
+    <input id="docText" type="search" placeholder="Fournisseur, n°, montant, fichier…" value="${esc(S.docText||"")}" style="width:280px;max-width:100%"><span class="dvue" role="group" aria-label="Affichage"><button data-docvue="dossiers" aria-pressed="${DX}">🗂 Dossiers</button><button data-docvue="liste" aria-pressed="${!DX}">☰ Liste</button></span>${nAct?`<button class="btn small" data-docreset="1" style="margin-left:8px">↺ Effacer les filtres (${nAct})</button>`:""}</div>
   ${row("Type",chip("type","","Tous")+Object.keys(DOC_TY).map(k=>chip("type",k,DOC_TY[k])).join(""))}
   ${row("Paiement",chip("mode","","Tous")+chip("mode","paye","Payés (tous)")+["cb","prlv","lcr","vir","chq","autre","ech","rel","nt","np"].map(k=>chip("mode",k,DOC_MO[k],k==="nt"?"Facture due, couverte par les relevés bancaires, mais sans opération retrouvée":k==="ech"?"Échéance pas encore arrivée":k==="rel"?"Échéance après le dernier relevé bancaire importé":k==="np"?"Avoirs, recettes, récapitulatifs, commissions déjà retenues, documents non lus":"")).join(""))}
   ${row("Lecture",chip("etat","","Tous")+chip("etat","ok","✓ Lus")+chip("etat","nom","Scans (nom du fichier)")+chip("etat","verif","À vérifier")+chip("etat","nonlu","Non lus")+chip("etat","fc","⚠️ Format changé ?"))}
-  <div class="dfsels">
+  ${DX?`<details class="dplus"${plus?" open":""}><summary>Plus de filtres${plus?" ("+plus+")":""}</summary>`:""}<div class="dfsels">
     ${sel("four","Fournisseur",[["","Tous ("+fOpts.length+")"],...fOpts.map(([k,f])=>[k,f.n+" · "+f.c+" doc. · "+e0(f.t)])])}
     ${sel("cat","Catégorie",[["","Toutes"],...cats.map(c=>[c,(DOC_CAT[c]||c)+" ("+cnt("cat",c)+")"])])}
     ${sel("mois","Mois",[["","Toute l'année"],...MOIS_L.map((m,i)=>[String(i+1).padStart(2,"0"),m+" ("+cnt("mois",String(i+1).padStart(2,"0"))+")"])])}
     ${sel("mt","Montant",[["","Tous"],...Object.entries(DOC_MT).map(([k,r])=>[k,r[0]+" ("+cnt("mt",k)+")"])])}
     ${sel("ech","Échéance",[["","Toutes"],["echue","Échue et non payée ("+cnt("ech","echue")+")"],["7j","Dans les 7 jours ("+cnt("ech","7j")+")"],["mois","Ce mois-ci ("+cnt("ech","mois")+")"],["sans","Sans échéance ("+cnt("ech","sans")+")"]])}
-    <label class="dfsel"><span>Regrouper par</span><select data-docgrp="1">${Object.entries(DOC_GR).map(([k,l])=>`<option value="${k}"${G===k?" selected":""}>${l}</option>`).join("")}</select></label>
-  </div>
-  <div class="panel flush"><div class="band">Documents de la comptable ${y} — ${esc(storeNom())}${L.length?` · ${L.length} doc. · ${e2(sumT(L))} TTC${L.some(isFA)&&L.some(x=>!isFA(x))?" (factures − avoirs)":""}${L.some(x=>x.ht!=null)?` · HT ${e2(sumK(L,"ht"))} · TVA ${e2(sumK(L,"tva"))}`:""}`:""}</div>
+    ${DX?"":`<label class="dfsel"><span>Regrouper par</span><select data-docgrp="1">${Object.entries(DOC_GR).map(([k,l])=>`<option value="${k}"${G===k?" selected":""}>${l}</option>`).join("")}</select></label>`}
+  </div>${DX?"</details>":""}
+  ${DX?docExplo(L,lig,sumT,q):`<div class="panel flush"><div class="band">Documents de la comptable ${y} — ${esc(storeNom())}${L.length?` · ${L.length} doc. · ${e2(sumT(L))} TTC${L.some(isFA)&&L.some(x=>!isFA(x))?" (factures − avoirs)":""}${L.some(x=>x.ht!=null)?` · HT ${e2(sumK(L,"ht"))} · TVA ${e2(sumK(L,"tva"))}`:""}`:""}</div>
   ${L.length?`<div class="scroll"><table><thead><tr>${th("date","Date","l")}${th("four","Fournisseur","l")}<th class="l">Catégorie</th><th class="l">N°</th><th>HT</th><th>TVA</th>${th("ttc","TTC")}${th("ech","Échéance","l")}${th("paye","Payée le","l")}<th class="l">Lecture</th><th></th></tr></thead><tbody>
   ${body}</tbody></table></div>${L.length>500?`<p class="note" style="margin:8px">500 premiers documents affichés : affinez avec les filtres.</p>`:""}`
-  :`<div class="empty-state small">${all.length?"Aucun document pour ces filtres.":`Aucun document lu pour ${esc(storeNom())} en ${y}.<br><small>Ils arrivent tout seuls depuis le portable de la comptable (Réglages › Ce PC › dossier des justificatifs de l'année).</small>`}</div>`}</div>
+  :`<div class="empty-state small">${all.length?"Aucun document pour ces filtres.":`Aucun document lu pour ${esc(storeNom())} en ${y}.<br><small>Ils arrivent tout seuls depuis le portable de la comptable (Réglages › Ce PC › dossier des justificatifs de l'année).</small>`}</div>`}</div>`}
   <p class="note">Lecture commune des documents : <b>règles écrites fournisseur par fournisseur</b> (pas d'IA). Le montant est confirmé par le nom du fichier de la comptable, ou par HT + TVA = TTC. Un PDF scanné est lu par son nom (« FOURNISSEUR jj.mm.aa montant€ ECHE jj.mm »). <b>Paiement</b> = opération bancaire retrouvée (carte, prélèvement, LCR, virement…). Les totaux comptent les factures moins les avoirs (les relevés DIAPAR, avis LCR et virements ne s'ajoutent pas, pour ne pas compter deux fois). Cliquez sur un titre de colonne pour trier. <b>Non lu</b> : bouton « 📄 Facture modèle » pour apprendre à GESCOUNT à lire ce fournisseur.</p>
   ${(()=>{const M=Object.entries(modelesTous());return M.length?`<details class="panel" style="padding:10px 14px"><summary style="cursor:pointer;font-weight:700">Factures modèles (${M.length})</summary><table style="margin-top:8px"><tbody>${M.sort((a,b)=>a[1].four.localeCompare(b[1].four)).map(([fid,m])=>`<tr><td class="l"><b>${esc(m.four)}</b><div class="small muted">${esc(m.exemple||"")}</div></td><td class="l small">${["ttc","date","ht","tva","num","ech"].filter(k=>m[k]).map(k=>({ttc:"TTC",date:"date",ht:"HT",tva:"TVA",num:"n°",ech:"échéance"})[k]).join(", ")}</td><td class="l small">${m.cree?frDate(m.cree):""}</td><td><button class="btn small" data-moddel="${esc(fid)}">${S.modDel===fid?"Confirmer ?":"Supprimer"}</button></td></tr>`).join("")}</tbody></table></details>`:""})()}`}
 async function ouvrirPiece(mag,id){const j=STORE[mag].justifs[id];if(!j)return;
@@ -2326,6 +2357,9 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
 /* ================= événements ================= */
 function readForm(pre,keys){const o={};keys.forEach(k=>{const el=$("#"+pre+k);if(el)o[k]=el.value.trim()});return o}
 document.addEventListener("click",async e=>{
+  {const dd=e.target.closest("[data-docdir]");if(dd&&!e.target.closest("[data-doctog],[data-piece],[data-docmod],[data-docop]")){S.docDir=dd.dataset.docdir;if(S.docText){S.docText=""}render();return}
+   const dt=e.target.closest("[data-doctog]");if(dt){S.docOuv=S.docOuv||{};S.docOuv[dt.dataset.doctog]=!S.docOuv[dt.dataset.doctog];render();return}
+   const dv=e.target.closest("[data-docvue]");if(dv){S.docVue=dv.dataset.docvue;try{localStorage.setItem(LSP+"docVue",S.docVue)}catch(_){};render();return}} // v50
   const dso=e.target.closest("[data-docsort]");if(dso){const k=dso.dataset.docsort,o=S.docSort||{k:"date",dir:-1};S.docSort={k,dir:o.k===k?-o.dir:(k==="four"?1:-1)};render();return}
   const t=e.target.closest("button,[data-act]");if(!t)return;const ds=t.dataset,d=D();
   if(t.closest("nav.tabs")&&ds.tab){S.tab=ds.tab;S.ficheEmp=null;S.editEmp=null;try{localStorage.setItem(LSP+"tab",S.tab)}catch(_){};render();return}
