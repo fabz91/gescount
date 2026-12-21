@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="55">
+<meta name="gc-version" content="56">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -110,6 +110,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--surface);position:sticky;top:0}
 td.l,th.l{text-align:left}
+.cse .pill{padding:0 4px;background:none}.cse td small{font-size:11px}
 tr.tot td{font-weight:800;border-top:2px solid var(--fg);border-bottom:0}
 tr.muted td{color:var(--muted)}
 .pos{color:var(--good)} .neg{color:var(--bad)}
@@ -511,6 +512,7 @@ details.note summary{cursor:pointer;font-weight:700}
     <button role="tab" data-tab="banque">Banque</button>
     <button role="tab" data-tab="rel">Relevés</button>
     <button role="tab" data-tab="doc">Documents</button>
+    <button role="tab" data-tab="caisse">Caisse</button>
     <!-- v42 : onglet Fidélité déplacé dans GESMAR (après Emballage), demande du gérant le 17/12 -->
     <!-- v54 : ANALYSES fusionné dans TABLEAU DE BORD -->
 </nav>
@@ -550,7 +552,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=49,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=56,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -567,7 +569,7 @@ const ENTREES=new Set(["recet","marri"]); // pôles d'argent qui rentre : montan
 
 const S={store:"bredis",tab:"bord",year:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getFullYear(),month:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getMonth(), /* v32 : dernier mois complet */modal:false,modalPanel:null,
   empFilt:"actifs",editEmp:null,ficheEmp:null,editBul:null,bulImport:null,relImport:null,opFilt:"tout",opPole:"",opText:"",showRegles:false,editConge:null,locked:true};
-try{S.docVue=localStorage.getItem(LSP+"docVue")||"dossiers";S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
+try{S.docVue=localStorage.getItem(LSP+"docVue")||"dossiers";S.tab=localStorage.getItem(LSP+"tab")||"bord";if(S.tab==="sal")S.tab="emp";if(!["bord","emp","banque","rel","doc","caisse"].includes(S.tab))S.tab="bord";S.store=localStorage.getItem(LSP+"store")||"bredis";if(!MAGS.some(m=>m.id===S.store))S.store="bredis"}catch(e){}
 
 /* ---------- outils ---------- */
 const $=s=>document.querySelector(s);
@@ -883,6 +885,7 @@ function alertes(){const d=D(),t=todayISO(),k=curK(),out=[];
    if(fc)out.push({tab:"doc",niv:"r",txt:`${fc} document(s) d'un fournisseur connu ne se lisent plus (format changé ?)`,act:"doc:nonlus"});
    if(nl-fc>0)out.push({tab:"doc",niv:"o",txt:`${nl-fc} document(s) de la comptable non lu(s) (scans sans montant dans le nom…)`,act:"doc:nonlus"})}
   const ab=abonnements(d,k).filter(a=>a.hausse&&a.date.slice(0,7)===k&&a.pole!=="sal"&&a.pole!=="virint");if(ab.length)out.push({tab:"bord",niv:"o",txt:`${ab.length} prélèvement(s) régulier(s) en hausse : ${ab.slice(0,3).map(a=>a.t).join(", ")}${ab.length>3?"…":""}`}); // v32 : sans les virements de salaires
+  out.push(...cseAlertes(d,k)); // v56
   return out}
 
 /* ================= affichage ================= */
@@ -900,6 +903,126 @@ function bars(labels,series,fmt,h){h=h||170;const W=Math.max(560,labels.length*5
   return `${leg}<div class="scroll"><svg viewBox="0 0 ${W} ${h}" width="100%" style="min-width:${Math.min(W,700)}px;max-height:${h+10}px" role="img">${g}<line x1="${pad}" x2="${W-pad}" y1="${h-22}" y2="${h-22}" stroke="var(--line)"/></svg></div>`}
 const C1="var(--green-2)",C2="var(--red-2)",C3="#8a99a6";
 
+/* ---------- v56 : onglet CAISSE — la caisse Casio face à la banque, par magasin (demande du gérant le 21/12) ----------
+   Caisse : journées de gesmar_ventes envoyées par GESTAT depuis le PC du magasin (lignes 051 = moyens de paiement, 052 = touches).
+   Banque : opérations du magasin ouvert (relevés Banque Populaire déjà lus par GESCOUNT).
+   Jour par jour : CB (une remise par TPE et par journée) et espèces (un sac par journée et par magasin, déposé tous les 2-3 jours).
+   Par mois, avec un cumul « en attente » depuis janvier : titres-restaurant, chèques, Uber. Carte G20 et bons d'achat : affichés seulement.
+   GESCOUNT ne modifie rien : lecture seule de la caisse et de la banque. */
+const CSE={c:{},busy:{},t:{}};
+const cseAdd=(iso,n)=>{const t=new Date(Date.parse(iso+"T12:00:00Z")+n*864e5);return t.toISOString().slice(0,10)};
+function cseCharger(mag,y){const k=mag+"|"+y;if(CSE.busy[k]||!AUTH.token||(CSE.t[k]&&Date.now()-CSE.t[k]<600000))return;CSE.busy[k]=true;
+  gmGet("gesmar_ventes?magasin=eq."+encodeURIComponent(mag)+"&jour=gte."+(y-1)+"-12-01&jour=lte."+y+"-12-31&select=jour,ca:data->ca,pay:data->pay,ops:data->ops&order=jour&limit=420")
+   .then(V=>{CSE.c[k]=V?{j:V}:{err:"journées de caisse illisibles (base en ligne)"};CSE.t[k]=Date.now()})
+   .catch(e=>{CSE.c[k]={err:e.message||String(e)};CSE.t[k]=Date.now()})
+   .finally(()=>{CSE.busy[k]=false;if(S.tab==="caisse"||S.tab==="bord")render()})}
+// moyens de paiement de la caisse (libellés Casio : ESPECES, CARTES BLEUES A, CARTES MANUELLE, CARTE G20, Ticket restaur., BONS ACHATS…)
+function cseMoyen(nom){const U=" "+nk(nom)+" ";
+  if(/ G20 | FIDEL/.test(U))return"g20";
+  if(/ ESPECE/.test(U))return"esp";
+  if(/ CHEQUE/.test(U))return"chq";
+  if(/ TICKET| RESTAU| TITRE| TR | CONECS | EDENRED | SWILE | PLUXEE /.test(U))return"tr";
+  if(/ BONS? /.test(U))return"bon";
+  if(/ CARTES? | CB | BLEUE/.test(U))return"cb";
+  return"autre"}
+// sorties de caisse (touches 052) : paiements en espèces, acomptes, dépenses… (aucune vue à CLAMART du 14 au 20/12)
+const cseSortie=nom=>/ SORTIE| PAID| PAY OUT| PAYE | DECAISS| DEPENSE| RETRAIT| ACOMPTE| PAIEMENT ESP| ACHAT DIVERS/.test(" "+nk(nom)+" ");
+// opérations de banque
+function cseBanque(o){if(!(o.montant>0))return"";const U=" "+nk(o.lib)+" "+nk(o.lib1||"")+" ";
+  if(/ REMISE CB | REMISE CARTES? | REM CB /.test(U))return"cb";
+  if(/ GAB | SAC | VERSEMENT ESP| VERS ESP| DEPOT ESP/.test(U))return"esp";
+  if(/ REMISE CHEQUES? | REM CHQ /.test(U))return"chq";
+  if(/ EDENRED | PLUXEE | SODEXO | UP COOP | UPCOOP | BIMPLI | SWILE | CONECS | AFFILIES | APETIZ /.test(U))return"tr";
+  if(/ UBER | DELIVEROO /.test(U))return"uber";
+  return""}
+const cseComCB=o=>o.montant<0&&/ COM(MISSION)? .*(CB|CARTE)| FRAIS .*(CB|CARTE)| COMMERCANT /.test(" "+nk(o.lib)+" ");
+// sous-ensemble (1 à 3 opérations) dont la somme fait le montant voulu, à 5 centimes près
+function cseCombi(L,cible,tol){tol=tol==null?0.05:tol;const n=L.length;
+  for(let a=0;a<n;a++)if(Math.abs(L[a].montant-cible)<=tol)return[L[a]];
+  for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)if(Math.abs(L[a].montant+L[b].montant-cible)<=tol)return[L[a],L[b]];
+  if(n<=40)for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)for(let c=b+1;c<n;c++)if(Math.abs(L[a].montant+L[b].montant+L[c].montant-cible)<=tol)return[L[a],L[b],L[c]];
+  return null}
+function cseCalc(d,mag,y,k){const C=CSE.c[mag+"|"+y];if(!C||C.err)return C||null;
+  const t=todayISO(),jours={};
+  for(const x of C.j||[]){const r={jour:x.jour,ca:+x.ca||0,cb:0,esp:0,tr:0,chq:0,g20:0,bon:0,autre:0,sorties:[]};
+    for(const p of x.pay||[]){const m=cseMoyen(p[0]);r[m]=Math.round((r[m]+(+p[1]||0))*100)/100}
+    for(const o of x.ops||[])if(cseSortie(o[0])&&+o[1])r.sorties.push({nom:String(o[0]||"").trim(),mt:+o[1]||0,q:+o[2]||0});
+    r.sortiesT=sum(r.sorties,x=>x.mt);jours[x.jour]=r}
+  const J=Object.values(jours).sort((a,b)=>a.jour<b.jour?-1:1);
+  const B=opsAll(d).filter(o=>o.date>=(y-1)+"-12-01").sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const bk={cb:[],esp:[],chq:[],tr:[],uber:[]};for(const o of B){const c=cseBanque(o);if(c)bk[c].push(o)}
+  // --- CB : chaque journée face aux remises du jour même au 5e jour suivant ---
+  const usedCB=new Set(),cb={};
+  for(const r of J){if(!(r.cb>0))continue;const C2=bk.cb.filter(o=>!usedCB.has(o.id)&&o.date>=r.jour&&o.date<=cseAdd(r.jour,5));
+    let m=cseCombi(C2,r.cb),st="ok";
+    if(!m){m=cseCombi(C2,r.cb,Math.max(1,r.cb*0.01));st=m?"app":""}
+    if(m){m.forEach(o=>usedCB.add(o.id));cb[r.jour]={st,ops:m,banque:sum(m,o=>o.montant)}}
+    else cb[r.jour]={st:daysBetween(r.jour,t)<=5?"att":"ko",ops:[],banque:0}}
+  // --- espèces : chaque sac face à une journée (sac du jour, ou billets + pièces le même jour), dans les 12 jours avant le dépôt ---
+  const usedJ=new Set(),usedS=new Set(),esp={};
+  const sacs=bk.esp.slice();
+  for(const s of sacs){if(usedS.has(s.id))continue;
+    const cand=J.filter(r=>r.esp>0&&!usedJ.has(r.jour)&&r.jour<=s.date&&r.jour>=cseAdd(s.date,-12)).reverse();
+    let r=cand.find(r=>Math.abs(r.esp-r.sortiesT-s.montant)<=0.05||Math.abs(r.esp-s.montant)<=0.05);
+    if(r){usedJ.add(r.jour);usedS.add(s.id);esp[r.jour]={st:"ok",sacs:[s],banque:s.montant};continue}
+    const meme=sacs.filter(z=>z!==s&&!usedS.has(z.id)&&z.date===s.date);
+    for(const z of meme){r=cand.find(r=>Math.abs(r.esp-(s.montant+z.montant))<=0.05);if(r){usedJ.add(r.jour);usedS.add(s.id);usedS.add(z.id);esp[r.jour]={st:"ok",sacs:[s,z],banque:s.montant+z.montant};break}}}
+  for(const r of J){if(!(r.esp>0)||esp[r.jour])continue;esp[r.jour]={st:daysBetween(r.jour,t)<=7?"att":"ko",sacs:[],banque:0}}
+  const sacsLibres=sacs.filter(s=>!usedS.has(s.id)&&s.date.slice(0,7)===k);
+  const cbLibres=bk.cb.filter(o=>!usedCB.has(o.id)&&o.date.slice(0,7)===k);
+  // --- mois et cumul depuis janvier ---
+  const enMois=r=>r.jour.slice(0,7)===k,dansAn=r=>r.jour.slice(0,4)===String(y)&&r.jour.slice(0,7)<=k;
+  const bMois=c=>sum(bk[c].filter(o=>o.date.slice(0,7)===k),o=>o.montant),bAn=c=>sum(bk[c].filter(o=>o.date.slice(0,4)===String(y)&&o.date.slice(0,7)<=k),o=>o.montant);
+  const JM=J.filter(enMois),JA=J.filter(dansAn);
+  const syn=[["cb","Cartes bancaires (CB)"],["esp","Espèces"],["tr","Titres-restaurant"],["chq","Chèques"],["uber","Uber et plateformes"],["g20","Carte G20 (fidélité DIAPAR)"],["bon","Bons d'achat"]].map(([c,nom])=>{
+    const cai=c==="uber"?null:sum(JM,r=>r[c]),caiA=c==="uber"?null:sum(JA,r=>r[c]),ban=c in bk?bMois(c):null,banA=c in bk?bAn(c):null;
+    if(c==="cb"||c==="esp"){const M=c==="cb"?cb:esp,v=st=>Math.round(sum(JM.filter(r=>M[r.jour]&&M[r.jour].st===st),r=>r[c]-(st==="app"?M[r.jour].banque:0))*100)/100;
+      return{c,nom,cai,ban:Math.round(sum(JM,r=>M[r.jour]?M[r.jour].banque:0)*100)/100,ecart:Math.round((v("ko")+v("app"))*100)/100,att:v("att"),jour:1}}
+    return{c,nom,cai,ban,ecart:cai!=null&&ban!=null?Math.round((cai-ban)*100)/100:null,att:caiA!=null&&banA!=null?Math.round((caiA-banA)*100)/100:null}});
+  const com=-sum(opsMois(d,k).filter(cseComCB),o=>o.montant);
+  return{J:JM,cb,esp,sacsLibres,cbLibres,syn,com,sorties:JM.flatMap(r=>r.sorties.map(x=>({...x,jour:r.jour}))),nJ:JM.length}}
+const cseEtat=st=>({ok:'<span class="pill cse-ok" title="Retrouvé à la banque">✅</span>',app:'<span class="pill cse-app" title="Retrouvé à peu près : petit écart">≈</span>',att:'<span class="pill cse-att" title="Pas encore arrivé, dans les délais">⏳</span>',ko:'<span class="pill cse-ko" title="Pas retrouvé à la banque">🔴</span>'}[st]||"");
+function vCaisse(){const d=D(),k=curK(),mag=S.store,y=S.year;cseCharger(mag,y);
+  const head=periode(`<span class="sp"></span><span class="sub" style="margin:0">Caisse Casio de ${esc(storeNom())} face à la banque</span>`);
+  if(!AUTH.token)return head+`<div class="panel"><div class="empty-state">Connectez-vous au compte G20 pour lire les journées de caisse.</div></div>`;
+  const R=cseCalc(d,mag,y,k);
+  if(!R)return head+`<div class="panel"><div class="empty-state">Lecture des journées de caisse…</div></div>`;
+  if(R.err)return head+`<div class="panel"><div class="empty-state">${esc(R.err)}</div></div>`;
+  if(!R.nJ)return head+`<div class="panel"><div class="empty-state">Aucune journée de caisse en ligne pour ${MOIS[S.month].toLowerCase()} ${y}. Elles sont envoyées par GESTAT depuis le PC du magasin.</div></div>`;
+  const nOk=c=>R.J.filter(r=>R[c][r.jour]&&R[c][r.jour].st==="ok").length,nKo=c=>R.J.filter(r=>R[c][r.jour]&&R[c][r.jour].st==="ko").length,nAtt=c=>R.J.filter(r=>R[c][r.jour]&&R[c][r.jour].st==="att").length;
+  const sE=R.syn.find(x=>x.c==="esp"),sC=R.syn.find(x=>x.c==="cb");
+  const kpis=`<div class="grid kpis" style="margin-bottom:16px">
+    <div class="kpi"><span class="lbl">CB : journées retrouvées</span><span class="v">${nOk("cb")} / ${R.J.filter(r=>r.cb>0).length}</span><span class="d">${nKo("cb")?`<b class="neg">${nKo("cb")} manquante(s)</b>`:"aucune manquante"}${nAtt("cb")?" · "+nAtt("cb")+" en attente":""}${R.com?" · commissions "+e2(R.com):""}</span></div>
+    <div class="kpi"><span class="lbl">Espèces : journées retrouvées</span><span class="v">${nOk("esp")} / ${R.J.filter(r=>r.esp>0).length}</span><span class="d">${nKo("esp")?`<b class="neg">${nKo("esp")} sac(s) non retrouvé(s)</b>`:"aucun manquant"}${nAtt("esp")?" · "+nAtt("esp")+" à déposer":""}</span></div>
+    <div class="kpi"><span class="lbl">Espèces non retrouvées</span><span class="v ${Math.abs(sE.ecart||0)>=1?"neg":""}">${e2(sE.ecart)}</span><span class="d">caisse ${e2(sE.cai)} · sacs retrouvés ${e2(sE.ban)}${sE.att?" · à déposer "+e2(sE.att):""}</span></div>
+    <div class="kpi"><span class="lbl">CB non retrouvées</span><span class="v ${Math.abs(sC.ecart||0)>=1?"neg":""}">${e2(sC.ecart)}</span><span class="d">caisse ${e2(sC.cai)} · remises retrouvées ${e2(sC.ban)}${sC.att?" · en attente "+e2(sC.att):""}</span></div></div>`;
+  const opsTxt=L=>L.map(o=>`${frD(o.date)} ${e2(o.montant)}`).join("<br>");
+  const rows=R.J.map(r=>{const c=R.cb[r.jour],e=R.esp[r.jour],dj=new Date(r.jour+"T12:00:00Z").toLocaleDateString("fr-FR",{weekday:"short",timeZone:"UTC"});
+    return `<tr><td class="l nowrap">${dj} ${frD(r.jour)}</td><td>${e2(r.ca)}</td>
+      <td>${r.cb?e2(r.cb):"—"}</td><td class="l nowrap">${c&&c.ops.length?opsTxt(c.ops):""}${c&&c.st==="app"?`<br><small class="neg">écart ${e2(r.cb-c.banque)}</small>`:""}</td><td>${c?cseEtat(c.st):""}</td>
+      <td>${r.esp?e2(r.esp):"—"}${r.sortiesT?`<br><small>sorties −${e2(r.sortiesT)}</small>`:""}</td><td class="l nowrap">${e&&e.sacs.length?e.sacs.map(s=>`déposé le ${frD(s.date)} : ${e2(s.montant)}`).join("<br>"):""}</td><td>${e?cseEtat(e.st):""}</td>
+      <td class="muted">${[r.tr?"TR "+e2(r.tr):"",r.chq?"Chq "+e2(r.chq):"",r.g20?"G20 "+e2(r.g20):"",r.bon?"Bons "+e2(r.bon):"",r.autre?"Autre "+e2(r.autre):""].filter(Boolean).join(" · ")}</td></tr>`}).join("");
+  const tot=`<tr class="tot"><td class="l">Total</td><td>${e2(sum(R.J,r=>r.ca))}</td><td>${e2(sC.cai)}</td><td class="l">${e2(sum(R.J,r=>R.cb[r.jour]?R.cb[r.jour].banque:0))}</td><td></td><td>${e2(sE.cai)}</td><td class="l">${e2(sum(R.J,r=>R.esp[r.jour]?R.esp[r.jour].banque:0))}</td><td></td><td></td></tr>`;
+  const jour=`<div class="panel flush" style="margin-bottom:16px"><div class="band">Jour par jour — CB et espèces</div>
+    <div class="scroll"><table class="ops cse"><thead><tr><th class="l">Jour</th><th>CA caisse</th><th>CB caisse</th><th class="l">Remises CB (banque)</th><th></th><th>Espèces caisse</th><th class="l">Sac(s) déposé(s)</th><th></th><th class="l">Autres paiements</th></tr></thead><tbody>${rows}${tot}</tbody></table></div>
+    <div class="foot">✅ retrouvé · ≈ petit écart · ⏳ pas encore arrivé (CB : 5 jours, espèces : 7 jours) · 🔴 pas retrouvé. CB : remises des TPE du jour même au 5e jour suivant. Espèces : un sac par journée, ou un sac de billets + un sac de pièces déposés le même jour.</div></div>`;
+  const libres=(R.cbLibres.length||R.sacsLibres.length)?`<div class="panel flush" style="margin-bottom:16px"><div class="band">À la banque, sans journée de caisse en face</div>
+    <div class="scroll"><table class="ops"><thead><tr><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${[...R.cbLibres,...R.sacsLibres].sort((a,b)=>a.date<b.date?-1:1).map(o=>`<tr><td class="l nowrap">${frDate(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td>${e2(o.montant)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="foot">Remises CB ou sacs qui ne correspondent au centime à aucune journée : journée d'un autre mois, plusieurs journées dans un même sac, ou écart à regarder.</div></div>`:"";
+  const syn=`<div class="panel flush" style="margin-bottom:16px"><div class="band">Synthèse du mois — tous les moyens de paiement</div>
+    <div class="scroll"><table class="ops"><thead><tr><th class="l">Moyen de paiement</th><th>Caisse du mois</th><th>Banque du mois</th><th>Écart</th><th>En attente</th></tr></thead><tbody>
+    ${R.syn.map(x=>`<tr><td class="l">${esc(x.nom)}</td><td>${x.cai==null?"—":e2(x.cai)}</td><td>${x.ban==null?(x.c==="g20"?'<span class="muted">rapproché dans GESMAR</span>':x.c==="bon"?'<span class="muted">pas de versement</span>':"—"):e2(x.ban)}</td><td class="${x.ecart&&Math.abs(x.ecart)>=1?"neg":""}">${x.ecart==null?"":e2(x.ecart)}</td><td>${x.att==null||x.c==="uber"?"":e2(x.att)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="foot">CB et espèces : « Banque » = remises et sacs rattachés à une journée ; « Écart » = journées pas retrouvées (🔴) et petits écarts (≈) ; « En attente » = journées encore dans les délais (⏳). Titres-restaurant et chèques arrivent groupés : « Écart » = caisse − banque du mois, « En attente » = encaissé depuis le 1er janvier − reçu à la banque (positif = encore à recevoir). Uber n'est pas encaissé par la caisse : seuls les virements sont montrés.</div></div>`;
+  const sor=`<div class="panel flush"><div class="band">Sorties de caisse</div>${R.sorties.length?`<div class="scroll"><table class="ops"><thead><tr><th class="l">Jour</th><th class="l">Touche de caisse</th><th>Nombre</th><th>Montant</th></tr></thead><tbody>${R.sorties.map(x=>`<tr><td class="l">${frDate(x.jour)}</td><td class="l">${esc(x.nom)}</td><td>${x.q||""}</td><td>${e2(x.mt)}</td></tr>`).join("")}</tbody></table></div><div class="foot">Déduites des espèces attendues dans le sac du jour.</div>`:`<div class="empty-state small">Aucune sortie de caisse enregistrée par la caisse en ${MOIS[S.month].toLowerCase()}.</div>`}</div>`;
+  return head+kpis+jour+libres+syn+sor}
+// alertes du tableau de bord (mois affiché, magasin ouvert)
+function cseAlertes(d,k){const R=(()=>{try{return cseCalc(d,S.store,+k.slice(0,4),k)}catch(e){return null}})();if(!R||R.err||!R.nJ)return[];const out=[],M=MOIS[+k.slice(5,7)-1].toLowerCase();
+  const kc=R.J.filter(r=>R.cb[r.jour]&&R.cb[r.jour].st==="ko").length,ke=R.J.filter(r=>R.esp[r.jour]&&R.esp[r.jour].st==="ko").length;
+  if(kc)out.push({tab:"caisse",niv:"r",txt:`${kc} remise(s) CB pas retrouvée(s) à la banque en ${M}`});
+  if(ke)out.push({tab:"caisse",niv:"r",txt:`${ke} journée(s) d'espèces sans sac retrouvé à la banque en ${M}`});
+  return out}
+
 function render(){
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===S.tab));
   $("#storeName").textContent=storeNom();updHist();
@@ -907,7 +1030,8 @@ function render(){
   renderModal();
   const a=document.activeElement,aid=a&&a.id;
   if((S.tab==="bord"||S.tab==="emp")&&AUTH.token)chargerCaGesmar(S.store); // v32
-  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,ana:vBord}[S.tab]||vBord)();
+  if(S.tab==="bord"&&AUTH.token)cseCharger(S.store,S.year); // v56 : alertes de l'onglet Caisse
+  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,caisse:vCaisse,ana:vBord}[S.tab]||vBord)();
   if(aid){const el=document.getElementById(aid);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
 }
 
