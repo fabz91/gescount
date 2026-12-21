@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="46">
+<meta name="gc-version" content="47">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -549,7 +549,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=46,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=47,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -818,6 +818,7 @@ function autoPole(lib,mt){const U=" "+nk(lib)+" ",cr=mt!=null&&mt>0;
   if(!cr&&/ SUPABASE | MICROSOFT | ORANGE | SFR | BOUYGUES | FREE | OVH | GITHUB | ANTHROPIC /.test(U))return"tel"; // v38
   if(!cr&&/ FRANCILIANE | SEDIF | VEOLIA | EAU DE PARIS /.test(U))return"energ";
   if(!cr&&/ LOCAM | VEESION | CAISSE TERMINA | ELIS | ZE CLEF | BRINKS | NILFISK /.test(U))return"entret";
+  if(!cr&&/CARTEGRI/.test(U))return"transp"; // v47 : « guichetcartegriFR » (nom coupé par la banque)
   if(!cr&&/ CARTEGRISE | CARTE GRISE | GARAGE | CARROSSERIE | PEUGEOT | CITROEN | FORD /.test(U))return"transp";
   if(!cr&&/ DIFFERENCE VRST | FRAIS PAIEMENT ETRANGER /.test(U))return"banque"; // v36 : épargne salariale, avantages, acomptes
   if(!cr&&/ TOTAL | SHELL | ESSO | CERTAS | AVIA | DYNEFF | CARBURANT | BIPANDGO | BIP GO | AMENDE | ANTAI | NORAUTO | CARGLASS | CAR WASH | LAVAGE | PARKING /.test(U))return"transp"; // v36 : carburant, péage, amendes, entretien des véhicules
@@ -992,7 +993,9 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(
   const sf=soldeFin(d,k),al=alertes(),nv=nouvelles(d,k).slice(0,8);
   const pp=parPole(d,k),ppp=parPole(d,kp);
   const enCours=k>=todayISO().slice(0,7); // v32 : pas de « −100 % » pour un mois pas fini
-  const top=polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v).slice(0,8);
+  const top=polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v);
+  {const r=top.splice(8);if(r.length)top.push({p:{id:"_autres",nom:"Autres pôles ("+r.length+")"},v:sum(r,x=>x.v),vp:sum(r,x=>x.vp)}); // v47 : le tableau fait le total des dépenses du mois
+   const nc=-sum(ops.filter(o=>!o.pole&&o.montant<0),o=>o.montant),ncp=-sum(opsP.filter(o=>!o.pole&&o.montant<0),o=>o.montant);if(nc>0||ncp>0)top.push({p:{id:"_nc",nom:"Non classé"},v:Math.max(0,nc),vp:Math.max(0,ncp)})}
   return `${periode()}
   <div class="grid kpis">
     <div class="kpi hl"><span class="lbl">Masse salariale (coût employeur)</span><span class="v">${M.n||M.interim?e0(M.tot):"—"}</span><span class="d">${M.n?M.n+" bulletin"+(M.n>1?"s":"")+(M.interim?" + intérim "+e0(M.interim)+" HT":"")+" · "+evoHtml(evo(M.tot,Mp.tot),true)+" vs "+MC[+kp.slice(5,7)-1]:"aucun bulletin pour ce mois "+voirMois(dernierMois(d,"bul"),"· dernier : "+kLbl(dernierMois(d,"bul")||curK()).toLowerCase()+" ›")}</span></div>
@@ -1804,7 +1807,7 @@ function intrus(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magI
   const rel=Object.entries(d.releves||{}).filter(([,r])=>autre(r.fichier+" "+(r.rel||""))).map(([k])=>k),RS=new Set(rel);
   const ops=Object.entries(d.ops||{}).filter(([,x])=>RS.has(x.releve)).map(([k])=>k);
   const just=Object.entries(d.justifs||{}).filter(([k,j])=>{const t=(j.fichier||"")+" "+(j.rel||"");if(autre(t))return true;
-    return (j.t==="lcr"||j.t==="diapar")&&od.justifs&&od.justifs[k]&&!M.nomF.test(U(t))}).map(([k])=>k); // même LCR / relevé DIAPAR aussi dans l'autre magasin
+    return j.t==="lcr"&&lcrMag(j,magId)===o}).map(([k])=>k); // v47 : avis LCR prélevé sur le compte de l'autre magasin (avant : « présent aussi dans l'autre magasin », ce qui retirait aussi les bons)
   const oK=new Set(Object.values(od.bulletins||{}).map(b=>nk(empNom((od.employes||{})[b.emp]||{}))+"|"+b.mois+"|"+b.net));
   const bul=Object.entries(d.bulletins||{}).filter(([,b])=>{const sU=U(b.source);if(M.nomF.test(sU))return false;if(A.nomF.test(sU))return true;
     return oK.has(nk(empNom((d.employes||{})[b.emp]||{}))+"|"+b.mois+"|"+b.net)}).map(([k])=>k),BS=new Set(bul);
@@ -1815,6 +1818,22 @@ function intrus(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magI
     return oB.has(nk(empNom(e)))&&!Object.values(d.conges||{}).some(c=>c.emp===k)});  // aucun bulletin ici (déjà retirés), payé dans l'autre magasin, aucun congé ici
   const emp=empE.map(([,e])=>empNom(e)),empIds=empE.map(([k])=>k); // v31 : salariés venus seulement avec les bulletins de l'autre magasin (et présents dans l'autre magasin)
   return {autre:o,rel,ops,just,bul,emp,empIds,n:rel.length+just.length+bul.length+empIds.length}}
+// v47 (21/12/2026) : à quel magasin appartient un avis LCR ? Celui dont la banque a une ligne LCR du même montant (−2/+4 j),
+// ou dont un relevé de factures DIAPAR porte un de ses n° RLC. Indécis (banque pas encore importée…) : null.
+function lcrMag(j,magId){if(!j||j.t!=="lcr")return null;const v=cts(j.montant),R=new Set((j.rlcs||[]).map(String));
+  const ok=m=>{const d=STORE[m];if(!d)return false;
+    if(j.date&&v&&Object.values(d.ops||{}).some(o=>o.montant<0&&o.date&&cts(o.montant)===v&&/\bLCR\b/.test(nk(o.lib))&&(x=>x>=-2&&x<=4)(daysBetween(j.date,o.date))))return true;
+    return R.size>0&&Object.values(d.justifs||{}).some(x=>x.t==="diapar"&&x.rlc&&R.has(String(x.rlc)))};
+  const ici=ok(magId),o=MAGS.map(m=>m.id).find(x=>x!==magId),la=o&&ok(o);
+  return ici?magId:la?o:null}
+// v47 : avis LCR rangés dans le mauvais magasin (81 avis de BREDIS dans CLAMART le 21/12) → déplacés dans le bon magasin
+function rangerLcr(){let n=0;if(MAGS.length<2)return 0;
+  for(const m of MAGS){const d=STORE[m.id];if(!d||!d.justifs)continue;const o=MAGS.map(x=>x.id).find(x=>x!==m.id),od=STORE[o];if(!od)continue;
+    const mv=Object.entries(d.justifs).filter(([,j])=>j.t==="lcr"&&lcrMag(j,m.id)===o);if(!mv.length)continue;
+    change(z=>{z.justifs=z.justifs||{};for(const [k,j] of mv)if(!z.justifs[k])z.justifs[k]={...j,deplace:m.id}},o);
+    change(z=>{for(const [k] of mv)delete z.justifs[k]},m.id);n+=mv.length}
+  if(n)toast(n+" avis LCR remis dans le bon magasin (d'après les prélèvements de la banque)");return n}
+setTimeout(function lcrBoucle(){try{if(AUTH.token&&MAGS.every(m=>STORE[m.id]&&Object.keys(STORE[m.id].ops||{}).length))rangerLcr()}catch(e){console.error(e)}setTimeout(lcrBoucle,15*60000)},45000);
 // v32 : après la relecture des bulletins, salarié resté sans aucun bulletin ni congé dans ce magasin et présent dans l'autre magasin (ex. BENSALEM Dounya de CLAMART) : retiré
 function nettoyerSalaries(magId){const d=STORE[magId],o=MAGS.map(m=>m.id).find(x=>x!==magId),od=STORE[o]||{};if(!d)return 0;
   const oN=new Set(Object.values(od.employes||{}).map(e=>nk(empNom(e))));
@@ -1827,6 +1846,7 @@ function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=n
   toast(x.rel.length+" relevé(s), "+x.just.length+" justificatif(s), "+x.bul.length+" bulletin(s) et "+E.size+" salarié(s) de "+storeNom(x.autre)+" retirés de "+storeNom(magId))}
 function retirerNonLu(magId,rel){const d=STORE[magId];if(!d||!d.justifs||!rel)return;const ids=Object.entries(d.justifs).filter(([,v])=>v.t==="fac"&&!v.statut&&memeFichier(v.rel,rel)).map(([k])=>k);if(ids.length)change(z=>{for(const k of ids)delete z.justifs[k]},magId)}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
+  {const o=MAGS.map(m=>m.id).find(x=>x!==magId);if(o&&STORE[o]){const ail=lot.filter(x=>x.j&&x.j.t==="lcr"&&lcrMag(x.j,magId)===o);if(ail.length){lot=lot.filter(x=>!ail.includes(x));enregistrerJustifs(ail,o)}}} // v47
   for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
   if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((v.rel===y.j.rel&&(!v.statut||y.j.relu))||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
       z.justifs[y.id]=y.j;n++}},magId);return n}
@@ -2064,7 +2084,7 @@ function vDoc(){const d=D(),y=String(S.year),pay=payeesPar(d),q=nk(S.docText||""
     shown.forEach(x=>{const g=grpOf(x);if(g!==last){last=g;body+=`<tr class="dgrp"><td class="l" colspan="6"><b>${esc(g)}</b> <span class="muted">· ${tots[g].n} doc.</span></td><td><b>${e2(tots[g].t)}</b></td><td colspan="4"></td></tr>`}body+=lig(x)})}
   else body=shown.map(lig).join("");
   const fOpts=Object.entries(fours).sort((a,b)=>b[1].t-a[1].t);
-  return `<style>.dfrow{display:flex;gap:8px;align-items:flex-start;margin:4px 0}.dflab{min-width:84px;font-weight:700;font-size:13px;padding-top:7px;color:var(--muted,#666)}.dfsels{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 12px}.dfsel{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700}.dfsel select{min-width:150px;max-width:260px}th.dsort{cursor:pointer;user-select:none}th.dsort:hover{text-decoration:underline}tr.dgrp td{background:var(--surface2,#eef3ee);border-top:2px solid var(--line,#ccc)}.pill.dty{background:#e7eefb;color:#2753a6}@media(max-width:640px){.dfrow{flex-direction:column;gap:2px}.dflab{padding-top:0}}</style>
+  return `<style>.dfrow{display:flex;gap:8px;align-items:flex-start;margin:4px 0}.dflab{min-width:84px;font-weight:700;font-size:13px;padding-top:7px;color:var(--muted,#666)}.dfsels{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 12px}.dfsel{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700}.dfsel select{min-width:150px;max-width:260px}th.dsort{cursor:pointer;user-select:none}th.dsort:hover{text-decoration:underline}tr.dgrp td{background:var(--sunk);color:var(--fg);border-top:2px solid var(--line,#ccc)}.pill.dty{background:#e7eefb;color:#2753a6}@media(max-width:640px){.dfrow{flex-direction:column;gap:2px}.dflab{padding-top:0}}</style>
   <div class="periode"><button class="nav" data-relan="-1" aria-label="Année précédente">‹</button><b style="font:800 20px var(--display);padding:0 6px">${y}</b><button class="nav" data-relan="1" aria-label="Année suivante">›</button><span class="sp"></span>
     <input id="docText" type="search" placeholder="Fournisseur, n°, montant, fichier…" value="${esc(S.docText||"")}" style="width:280px;max-width:100%">${nAct?`<button class="btn small" data-docreset="1" style="margin-left:8px">↺ Effacer les filtres (${nAct})</button>`:""}</div>
   ${row("Type",chip("type","","Tous")+Object.keys(DOC_TY).map(k=>chip("type",k,DOC_TY[k])).join(""))}
