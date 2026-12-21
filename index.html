@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="48">
+<meta name="gc-version" content="49">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -549,7 +549,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=48,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=49,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -2172,6 +2172,13 @@ function rappro(d){const J=Object.entries(d.justifs||{}).map(([id,j])=>({id,...j
   for(const o of ops){if(res[o.id]||isLcr(o))continue;const c=FA.filter(j=>!used.has(j.id)&&cts(j.ttc)===cts(o.montant)&&fen(o,j));if(!c.length)continue;
     c.sort((a,b)=>(nomOk(o,b)-nomOk(o,a))||Math.abs(daysBetween(a.ech||a.date,o.date))-Math.abs(daysBetween(b.ech||b.date,o.date)));const j=c[0];used.add(j.id);
     res[o.id]=nomOk(o,j)?{st:"ok",js:[j.id]}:{st:"part",js:[j.id],note:"facture "+j.four+" du même montant : fournisseur à confirmer"}}
+  // 5b) v49 : un prélèvement qui paie toutes les factures d'un fournisseur à la même échéance (ex. Vandemoortele : factures du mois prélevées en une fois)
+  {const G={};for(const j of FA){if(used.has(j.id)||!j.ech||!j.fid)continue;const k=j.fid+"|"+j.ech;(G[k]=G[k]||[]).push(j)}
+   const grp=Object.values(G).filter(g=>g.length>=2).map(g=>({g,v:g.reduce((t,j)=>t+cts(j.ttc),0),ech:g[0].ech}));
+   for(const o of ops){if(res[o.id]||isLcr(o))continue;const v=cts(o.montant);
+     const c=grp.filter(x=>!x.pris&&x.v===v&&(e=>e>=-5&&e<=10)(daysBetween(x.ech,o.date))).sort((a,b)=>(nomOk(o,b.g[0])-nomOk(o,a.g[0]))||Math.abs(daysBetween(a.ech,o.date))-Math.abs(daysBetween(b.ech,o.date)));
+     if(!c.length)continue;const x=c[0];x.pris=true;x.g.forEach(j=>used.add(j.id));
+     res[o.id]=nomOk(o,x.g[0])||isPrlv(o)?{st:"ok",js:x.g.map(j=>j.id)}:{st:"part",js:x.g.map(j=>j.id),note:x.g.length+" factures "+x.g[0].four+" de même échéance : fournisseur à confirmer"}}}
   // 6) virement Cyber+ : la facture payée (n° dans le motif, ou même montant et même fournisseur)
   for(const r of Object.values(res)){const cy=r.js.map(id=>d.justifs[id]).find(j=>j&&j.t==="cyber");if(!cy)continue;const M=nk(cy.motif),B=nk(cy.benef);
     const f=FA.find(j=>!used.has(j.id)&&cts(j.ttc)===cts(cy.montant)&&((j.num&&M.includes(nk(j.num)))||motsF(j).some(w=>B.includes(w)||M.includes(w))));if(f){used.add(f.id);r.js.push(f.id)}}
@@ -2186,7 +2193,7 @@ function rappro(d){const J=Object.entries(d.justifs||{}).map(([id,j])=>({id,...j
   return res}
 // v40 : factures listées sur un relevé de factures DIAPAR : DIAPAR (n° de pièce) et fournisseurs payés par la centrale DIAPAR
 // (Saint Prim, CDPO, Alpha Contact, MGP, partenaires…) retrouvés par fournisseur + montant + date
-const RLC_FOUR=[[/SAINT ?PRIM|SODILIB/,"saintprim"],[/CDPO/,"cdpo"],[/ALPHACONTACT/,"alpha"],[/^MGP|MGP$/,"mgp"],[/PARTENAIRE/,"partenaires"],[/SEEBERGER/,"seeberger"],[/FDG/,"fdg"],[/GROUPE20/,"groupe20"],[/VANDEMOORTELE/,"vandemoortele"],[/ISLA/,"isla"],[/BATISTOU/,"batistou"]];
+const RLC_FOUR=[[/SAINT ?PRIM|SODILIB/,"saintprim"],[/CDPO/,"cdpo"],[/ALPHACONTACT/,"alpha"],[/^MGP|MGP$/,"mgp"],[/PARTENAIRE/,"partenaires"],[/SEEBERGER/,"seeberger"],[/FDG/,"fdg"],[/GROUPE20/,"groupe20"],[/VANDEMOORTELE|CROUSTICO|VDMFRANCE/,"vandemoortele"],[/ISLA/,"isla"],[/BATISTOU/,"batistou"]];
 function rlcFacs(d,FA){FA=FA||Object.entries(d.justifs||{}).map(([id,j])=>({id,...j})).filter(j=>j.t==="fac"&&j.nat!=="avoir"&&j.statut&&j.ttc>0&&!sansPaiement(j));
   const parNum={};for(const j of FA)if(j.fid==="diapar"&&j.num)parNum[j.num.replace(/^0+/,"")]=j;
   const parRlc={},deRlc={},pris=new Set();
@@ -2195,7 +2202,11 @@ function rlcFacs(d,FA){FA=FA||Object.entries(d.justifs||{}).map(([id,j])=>({id,.
     for(const p of r.pieces||[]){let f=parNum[String(p[0]||"").replace(/^0+/,"")];
       if(!f||pris.has(f.id)){f=null;const lib=nk(p[2]||"").replace(/ /g,""),m=RLC_FOUR.find(([re])=>re.test(lib)),c=cts(p[3]);
         if(m&&c>0){const cand=FA.filter(j=>j.fid===m[1]&&!pris.has(j.id)&&cts(j.ttc)===c&&(!p[1]||!j.date||Math.abs(daysBetween(j.date,p[1]))<=20));
-          cand.sort((a,b)=>Math.abs(daysBetween(a.date||p[1],p[1]))-Math.abs(daysBetween(b.date||p[1],p[1])));f=cand[0]||null}}
+          cand.sort((a,b)=>Math.abs(daysBetween(a.date||p[1],p[1]))-Math.abs(daysBetween(b.date||p[1],p[1])));f=cand[0]||null;
+          if(!f){ // v49 : une ligne du relevé = plusieurs factures du fournisseur à la suite (ex. Vandemoortele / Croustico : factures de la période regroupées)
+            const S=FA.filter(j=>j.fid===m[1]&&!pris.has(j.id)&&j.date&&(!p[1]||(x=>x>=-75&&x<=5)(daysBetween(p[1],j.date)))).sort((a,b)=>a.date<b.date?-1:1);let run=null;
+            for(let a=0;a<S.length&&!run;a++){let t=0;for(let b=a;b<S.length;b++){t+=cts(S[b].ttc);if(t===c&&b>a){run=S.slice(a,b+1);break}if(t>c)break}}
+            if(run){for(const j of run){pris.add(j.id);L.push(j.id);deRlc[j.id]=rid}}}}}
       if(f&&!pris.has(f.id)){pris.add(f.id);L.push(f.id);deRlc[f.id]=rid}}}
   return {parRlc,deRlc}}
 // v22 : factures → opération bancaire qui les paie (pour l'onglet DOCUMENTS)
