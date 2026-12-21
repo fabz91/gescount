@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="51">
+<meta name="gc-version" content="52">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -992,11 +992,6 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(
   const ops=opsMois(d,k).filter(o=>!isInterne(o)),dep=-sum(ops.filter(o=>o.montant<0),o=>o.montant),rec=sum(ops.filter(o=>o.montant>0),o=>o.montant);
   const opsP=opsMois(d,kp).filter(o=>!isInterne(o)),depP=-sum(opsP.filter(o=>o.montant<0),o=>o.montant);
   const sf=soldeFin(d,k),al=alertes(),nv=nouvelles(d,k).slice(0,8);
-  const pp=parPole(d,k),ppp=parPole(d,kp);
-  const enCours=k>=todayISO().slice(0,7); // v32 : pas de « −100 % » pour un mois pas fini
-  const top=polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v);
-  {const r=top.splice(8);if(r.length)top.push({p:{id:"_autres",nom:"Autres pôles ("+r.length+")"},v:sum(r,x=>x.v),vp:sum(r,x=>x.vp)}); // v47 : le tableau fait le total des dépenses du mois
-   const nc=-sum(ops.filter(o=>!o.pole&&o.montant<0),o=>o.montant),ncp=-sum(opsP.filter(o=>!o.pole&&o.montant<0),o=>o.montant);if(nc>0||ncp>0)top.push({p:{id:"_nc",nom:"Non classé"},v:Math.max(0,nc),vp:Math.max(0,ncp)})}
   return `${periode()}
   <div class="grid kpis">
     <div class="kpi hl"><span class="lbl">Masse salariale (coût employeur)</span><span class="v">${M.n||M.interim?e0(M.tot):"—"}</span><span class="d">${M.n?M.n+" bulletin"+(M.n>1?"s":"")+(M.interim?" + intérim "+e0(M.interim)+" HT":"")+" · "+evoHtml(evo(M.tot,Mp.tot),true)+" vs "+MC[+kp.slice(5,7)-1]:"aucun bulletin pour ce mois "+voirMois(dernierMois(d,"bul"),"· dernier : "+kLbl(dernierMois(d,"bul")||curK()).toLowerCase()+" ›")}</span></div>
@@ -1005,11 +1000,12 @@ function vBord(){const d=D(),k=curK(),kp=kAdd(k,-1),M=masseTot(d,k),Mp=masseTot(
     <div class="kpi"><span class="lbl">Dépenses du mois</span><span class="v">${ops.length?e0(dep):"—"}</span><span class="d">${ops.length?evoHtml(evo(dep,depP),true)+" vs "+MC[+kp.slice(5,7)-1]+" · recettes "+e0(rec):"aucun relevé pour ce mois "+voirMois(dernierMois(d,"ops"),"· dernier : "+kLbl(dernierMois(d,"ops")||curK()).toLowerCase()+" ›")}</span></div>
     <div class="kpi ${sf&&sf.v<0?"alert":""}"><span class="lbl">Solde bancaire</span><span class="v">${sf?e0(sf.v):"—"}</span><span class="d">${sf?"au "+frDate(sf.au):"importez un relevé"}</span></div>
   </div>
+  <div style="margin-top:16px">${panEvoPoles(d,k)}</div>
   <div class="grid two" style="margin-top:16px">
     <div class="panel"><div class="band">À surveiller</div>${al.length?`<ul class="alist">${al.map(x=>`<li class="${x.niv}"><button class="alink" data-go="${x.tab}" ${x.act?`data-gofilt="${x.act}"`:""}>${esc(x.txt)}</button></li>`).join("")}</ul>`:`<div class="empty-state small">Rien à signaler pour ${MOIS[S.month].toLowerCase()} ${S.year}.</div>`}</div>
     <div class="panel"><div class="band">Nouvelles dépenses du mois</div>${nv.length?`<div class="scroll"><table><thead><tr><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td>${e2(-o.montant)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Aucune dépense nouvelle repérée (il faut au moins deux mois de relevés).</div>`}</div>
   </div>
-  <div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr class="prow" data-polevoir="${x.p.id}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(x.p.nom+(x.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${enCours?`<span class="muted small">mois en cours</span>`:evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
+`}
 
 /* ---------- SALARIÉS (v18 : SALARIÉS + SALAIRES fusionnés, intérim compris) ---------- */
 function vEmp(){const d=D();if(S.ficheEmp&&d.employes[S.ficheEmp])return vFiche(S.ficheEmp);
@@ -1134,6 +1130,21 @@ function vRelImport(){const I=S.relImport;
   ${I.files.some(f=>f.ops.length)?`<details class="note"><summary>Voir les ${sum(I.files,f=>f.ops.length)} opérations lues</summary><div class="scroll" style="max-height:340px;overflow:auto"><table><tbody>${I.files.flatMap(f=>f.ops).slice(0,800).map(o=>`<tr class="${o.doublon?"dim":""}"><td class="l">${frDate(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td class="l">${esc(poleNom(D(),o.pole))}</td><td>${o.montant<0?e2(-o.montant):""}</td><td>${o.montant>0?e2(o.montant):""}</td></tr>`).join("")}</tbody></table></div></details>`:""}
   <div class="row" style="margin-top:12px"><button class="btn primary" data-act="relSave" ${nNew?"":"disabled"}>Enregistrer ${nNew} opération(s) dans ${esc(storeNom())}</button><button class="btn" data-act="relCancel">Annuler</button></div></div>`}
 
+/* v52 : « Évolution par pôle » passe en tête du TABLEAU DE BORD, « Dépenses par pôle » passe dans ANALYSES (échange demandé par le gérant) */
+function panEvoPoles(d,k){const k1=kAdd(k,-1),k2=kAdd(k,-2),pp=[parPole(d,k2),parPole(d,k1),parPole(d,k)];
+  const moy3=p=>{const v=[1,2,3].map(i=>parPole(d,kAdd(k,-i))[p]||0);return v.reduce((a,b)=>a+b,0)/3};
+  const rows=[...polesTri(d),{id:"",nom:"Non classé"}].filter(p=>p.id!=="virint").map(p=>({p,v:pp.map(x=>x[p.id]||0),m3:moy3(p.id)})).filter(r=>r.v.some(x=>x)||r.m3);
+  const signe=(p,v)=>p.id==="recet"?v:-v;
+  return `<div class="panel flush"><div class="band">Évolution par pôle</div>${rows.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${kShort(k2)}</th><th>${kShort(k1)}</th><th>${kShort(k)}</th><th>Écart vs ${MC[+k1.slice(5,7)-1]}</th><th>Évolution</th><th>vs moyenne 3 mois</th></tr></thead><tbody>
+    ${rows.map(r=>{const v=r.v.map(x=>signe(r.p,x)),m=signe(r.p,r.m3),up=r.p.id!=="recet";return `<tr class="prow" data-polevoir="${r.p.id||"_nc"}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(r.p.nom+(r.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(v[0])}</td><td>${e0(v[1])}</td><td><b>${e0(v[2])}</b></td><td>${v[2]-v[1]?(v[2]>v[1]?"+":"−")+e0(Math.abs(v[2]-v[1])):"—"}</td><td>${evoHtml(evo(v[2],v[1]),up)}</td><td>${evoHtml(evo(v[2],m),up)}</td></tr>`}).join("")}
+  </tbody></table></div><p class="note" style="padding:0 14px 10px">Montants des dépenses en positif. ▲ rouge = dépense en hausse, ▼ vert = en baisse (l'inverse pour les recettes).</p>`:`<div class="empty-state">Importez des relevés (onglet BANQUE) pour voir l'analyse.</div>`}</div>`}
+function panDepPoles(d,k){const kp=kAdd(k,-1),ops=opsMois(d,k).filter(o=>!isInterne(o)),opsP=opsMois(d,kp).filter(o=>!isInterne(o));
+  const pp=parPole(d,k),ppp=parPole(d,kp);
+  const enCours=k>=todayISO().slice(0,7); // v32 : pas de « −100 % » pour un mois pas fini
+  const top=polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v);
+  {const r=top.splice(8);if(r.length)top.push({p:{id:"_autres",nom:"Autres pôles ("+r.length+")"},v:sum(r,x=>x.v),vp:sum(r,x=>x.vp)}); // v47 : le tableau fait le total des dépenses du mois
+   const nc=-sum(ops.filter(o=>!o.pole&&o.montant<0),o=>o.montant),ncp=-sum(opsP.filter(o=>!o.pole&&o.montant<0),o=>o.montant);if(nc>0||ncp>0)top.push({p:{id:"_nc",nom:"Non classé"},v:Math.max(0,nc),vp:Math.max(0,ncp)})}
+  return `<div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr class="prow" data-polevoir="${x.p.id}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(x.p.nom+(x.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${enCours?`<span class="muted small">mois en cours</span>`:evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
 /* ---------- ANALYSES ---------- */
 function vAna(){const d=D(),k=curK(),k1=kAdd(k,-1),k2=kAdd(k,-2),pp=[parPole(d,k2),parPole(d,k1),parPole(d,k)];
   const moy3=p=>{const v=[1,2,3].map(i=>parPole(d,kAdd(k,-i))[p]||0);return v.reduce((a,b)=>a+b,0)/3};
@@ -1145,9 +1156,7 @@ function vAna(){const d=D(),k=curK(),k1=kAdd(k,-1),k2=kAdd(k,-2),pp=[parPole(d,k
   const other=MAGS.find(m=>m.id!==S.store),od=STORE[other.id],po=parPole(od,k),pm=pp[2];
   const signe=(p,v)=>p.id==="recet"?v:-v;
   return `${periode()}
-  <div class="panel flush"><div class="band">Évolution par pôle</div>${rows.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${kShort(k2)}</th><th>${kShort(k1)}</th><th>${kShort(k)}</th><th>Écart vs ${MC[+k1.slice(5,7)-1]}</th><th>Évolution</th><th>vs moyenne 3 mois</th></tr></thead><tbody>
-    ${rows.map(r=>{const v=r.v.map(x=>signe(r.p,x)),m=signe(r.p,r.m3),up=r.p.id!=="recet";return `<tr><td class="l">${esc(r.p.nom+(r.p.id==="interim"?" (TTC payé)":""))}</td><td>${e0(v[0])}</td><td>${e0(v[1])}</td><td><b>${e0(v[2])}</b></td><td>${v[2]-v[1]?(v[2]>v[1]?"+":"−")+e0(Math.abs(v[2]-v[1])):"—"}</td><td>${evoHtml(evo(v[2],v[1]),up)}</td><td>${evoHtml(evo(v[2],m),up)}</td></tr>`}).join("")}
-  </tbody></table></div><p class="note" style="padding:0 14px 10px">Montants des dépenses en positif. ▲ rouge = dépense en hausse, ▼ vert = en baisse (l'inverse pour les recettes).</p>`:`<div class="empty-state">Importez des relevés (onglet BANQUE) pour voir l'analyse.</div>`}</div>
+  ${panDepPoles(d,k)}
   <div class="grid two" style="margin-top:16px">
     <div class="panel"><div class="band">Nouvelles dépenses (jamais vues avant)</div>${nv.length?`<table><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td class="l small">${esc(poleNom(d,o.pole))}</td><td><b>${e2(-o.montant)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty-state small">Aucune.</div>`}</div>
     <div class="panel"><div class="band">Dépenses disparues ce mois</div>${dis.length?`<table><tbody>${dis.map(x=>`<tr><td class="l">${esc(x.t)}</td><td class="l small">${esc(poleNom(d,x.pole))}</td><td>env. ${e0(x.moy)} / mois</td></tr>`).join("")}</tbody></table><p class="note">Présentes les 3 mois d'avant, absentes ce mois-ci.</p>`:`<div class="empty-state small">Aucune.</div>`}</div>
