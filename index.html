@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="54">
+<meta name="gc-version" content="55">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -555,12 +555,15 @@ const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
 const CONTRATS=["CDI","CDD","Apprentissage","Contrat pro","Étudiant","Intérim","Autre"];
-const POLES0=[["march","Marchandises"],["sal","Salaires"],["soc","Charges sociales"],["loyer","Loyer et charges"],["energ","Énergie"],["impot","Impôts et taxes"],["banque","Frais bancaires"],["assur","Assurances"],["entret","Entretien et réparations"],["tel","Téléphone et informatique"],["transp","Transport"],["emprunt","Emprunts"],["interim","Intérim"],["recet","Recettes"],["virint","Virements internes"],["autre","Autres"]];
+const POLES0=[["march","Marchandises"],["sal","Salaires"],["soc","Charges sociales"],["loyer","Loyer et charges"],["energ","Énergie"],["impot","Impôts et taxes"],["banque","Frais bancaires"],["assur","Assurances"],["entret","Entretien et réparations"],["tel","Téléphone et informatique"],["transp","Transport"],["emprunt","Emprunts"],["interim","Intérim"],["marri","Marges arrière"],["recet","Recettes"],["virint","Virements internes"],["autre","Autres"]];
 const REGLES0=[["URSSAF","soc"],["MALAKOFF","soc"],["AG2R","soc"],["KLESIA","soc"],["HUMANIS","soc"],["AUDIENS","soc"],["PREVOYANCE","soc"],["MUTUELLE","soc"],["DGFIP","impot"],["IMPOT","impot"],["TRESOR PUBLIC","impot"],["CFE","impot"],["EDF","energ"],["ENGIE","energ"],["TOTALENERGIES","energ"],["TOTAL ENERGIES","energ"],["ORANGE","tel"],["SFR","tel"],["BOUYGUES","tel"],["FREE","tel"],["AXA","assur"],["ALLIANZ","assur"],["MMA","assur"],["GENERALI","assur"],["MAAF","assur"],["FRAIS","banque"],["COMMISSION","banque"],["COTIS","banque"],["AGIOS","banque"],["INTERETS","banque"],["DIAPAR","march"],["CARREFOUR","march"],["REMISE CB","recet"],["REMISE CARTE","recet"],["REMISE CARTES","recet"],["VERSEMENT ESPECES","recet"],["ECHEANCE PRET","emprunt"],["ECH PRET","emprunt"],["REMBOURSEMENT PRET","emprunt"],["SALAIRE","sal"],["PAIE","sal"]];
 // v8 : ajoutées d'après un vrai relevé Banque Populaire (ajoutées aussi aux magasins déjà créés, une seule fois)
 const REGLES2=[["GAB","recet"],["EUROVIREMENT","recet"],["EDENRED","recet"],["PLUXEE","recet"],["UP COOP","recet"],["UBER PAYMENTS","recet"],["LCR DOMICILIEE","march"],["GAZELENERGIE","energ"],["ECHEANCE PRET","emprunt"],["REMISE CHEQUES","recet"],["DIRECTION GENE","impot"],["BPCE VIE","assur"],["BRINKS","banque"],["COMMISSIONS","banque"]];
 // v18 : intérim (agences vues dans le cloud de la comptable : Clamart Poly, Ebara Services)
 const REGLES3=[["INTERIM","interim"],["CLAMART POLY","interim"],["EBARA","interim"]];
+// v55 : marges arrière (vues dans le cloud de la comptable CLAMART : « EVI GROUPE 20 … CLAMART DIST. BONI 2025 » ; la ristourne DIAPAR arrive par CHÈQUE, à classer à la main dans BANQUE)
+const REGLES4=[["BONI","marri"],["RISTOURNE","marri"],["RFA","marri"],["MARGE ARRIERE","marri"]];
+const ENTREES=new Set(["recet","marri"]); // pôles d'argent qui rentre : montants en positif, jamais dans les dépenses
 
 const S={store:"bredis",tab:"bord",year:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getFullYear(),month:new Date(new Date().getFullYear(),new Date().getMonth()-1,1).getMonth(), /* v32 : dernier mois complet */modal:false,modalPanel:null,
   empFilt:"actifs",editEmp:null,ficheEmp:null,editBul:null,bulImport:null,relImport:null,opFilt:"tout",opPole:"",opText:"",showRegles:false,editConge:null,locked:true};
@@ -617,13 +620,18 @@ async function decTxt(key,j){const o=JSON.parse(j);if(!o||o.gescount!=="chiffre"
 
 /* ---------- données ---------- */
 function newD(){return{employes:{},bulletins:{},ops:{},releves:{},conges:{},ca:{},justifs:{},interim:{},modeles:{},fid:{},fidOpt:{}, /* v41 : relevés de fidélité importés, ligne de caisse de l'avantage carte */
-  poles:Object.fromEntries(POLES0.map(([id,nom],i)=>[id,{nom,ordre:i}])),regles:Object.fromEntries([...REGLES0.map(([m,p],i)=>["r"+i,{motif:m,pole:p}]),...REGLES2.map(([m,p],i)=>["r2_"+i,{motif:m,pole:p}]),...REGLES3.map(([m,p],i)=>["r3_"+i,{motif:m,pole:p}])]),reglesV:3}}
+  poles:Object.fromEntries(POLES0.map(([id,nom],i)=>[id,{nom,ordre:i}])),regles:Object.fromEntries([...REGLES0.map(([m,p],i)=>["r"+i,{motif:m,pole:p}]),...REGLES2.map(([m,p],i)=>["r2_"+i,{motif:m,pole:p}]),...REGLES3.map(([m,p],i)=>["r3_"+i,{motif:m,pole:p}]),...REGLES4.map(([m,p],i)=>["r4_"+i,{motif:m,pole:p}])]),reglesV:4}}
 function norm(d){const n=newD(),o=d&&typeof d==="object"?d:{};for(const k of Object.keys(n))if(o[k]&&typeof o[k]==="object"&&!Array.isArray(o[k]))n[k]=o[k];
   if(o.regles){n.reglesV=o.reglesV||1;if(n.reglesV<2){REGLES2.forEach(([m,p],i)=>{if(!Object.values(n.regles).some(x=>nk(x.motif)===nk(m)))n.regles["r2_"+i]={motif:m,pole:p}});n.reglesV=2}
     if(n.reglesV<3){if(!n.poles.interim)n.poles.interim={nom:"Intérim",ordre:10.5}; // v18 : pôle Intérim + règles, opérations d'intérim déjà importées reclassées
       REGLES3.forEach(([m,p],i)=>{if(!Object.values(n.regles).some(x=>nk(x.motif)===nk(m)))n.regles["r3_"+i]={motif:m,pole:p}});
       for(const o of Object.values(n.ops))if(o&&o.montant<0&&(!o.pole||o.pole==="autre"||o.pole==="sal")&&REGLES3.some(([m])=>(" "+nk(o.lib)+" ").includes(" "+m+" ")))o.pole="interim";
-      n.reglesV=3}}
+      n.reglesV=3}
+    if(n.reglesV<4){if(!n.poles.marri)n.poles.marri={nom:"Marges arrière",ordre:12.5}; // v55 : pôle Marges arrière (ristourne DIAPAR, BONI Groupe 20, RFA)
+      REGLES4.forEach(([m,p],i)=>{if(!Object.values(n.regles).some(x=>nk(x.motif)===nk(m)))n.regles["r4_"+i]={motif:m,pole:p}});
+      for(const o of Object.values(n.ops))if(o&&o.montant>0&&REGLES4.some(([m])=>(" "+nk(o.lib)+" ").includes(" "+m+" ")))o.pole="marri";
+      for(const o of Object.values(n.ops))if(o&&o.date==="2026-06-03"&&Math.abs(o.montant-9308.65)<0.005&&/^REMISE CHEQUES/i.test(o.lib||""))o.pole="marri"; // ristourne DIAPAR 2025 de CLAMART (chèque, tableau de la comptable)
+      n.reglesV=4}}
   return n}
 const STORE={};MAGS.forEach(m=>STORE[m.id]=newD());
 const META={};const meta=id=>META[id]||(META[id]={rev:0,dirty:false,base:null,cnt:0});
@@ -998,6 +1006,7 @@ function vBord(){const d=D(),k=curK(),A=anaBlocs(d,k),kp=kAdd(k,-1),M=masseTot(d
     <div class="kpi"><span class="lbl">Masse salariale / CA</span><span class="v">${M.n&&ca?pct(M.tot/ca):"—"}</span><span class="d">${ca?"CA HT "+e0(ca)+(caI&&caI.src!=="saisi"?" · "+esc(caI.src):""):"CA du mois à saisir dans SALARIÉS (ou dans GESMAR)"}</span></div>
     <div class="kpi"><span class="lbl">Effectif</span><span class="v">${eff}</span><span class="d">salarié${eff>1?"s":""} en poste</span></div>
     <div class="kpi"><span class="lbl">Dépenses du mois</span><span class="v">${ops.length?e0(dep):"—"}</span><span class="d">${ops.length?evoHtml(evo(dep,depP),true)+" vs "+MC[+kp.slice(5,7)-1]+" · recettes "+e0(rec):"aucun relevé pour ce mois "+voirMois(dernierMois(d,"ops"),"· dernier : "+kLbl(dernierMois(d,"ops")||curK()).toLowerCase()+" ›")}</span></div>
+    ${(()=>{const y=String(S.year),ma=x=>sum(opsAll(d).filter(o=>o.pole==="marri"&&o.date.slice(0,4)===x),o=>o.montant),v=ma(y),vp=ma(String(S.year-1));return `<div class="kpi prow" data-polevoir="marri" data-an="1" title="Voir les marges arrière de l'année"><span class="lbl">Marges arrière ${y} ›</span><span class="v">${v?e0(v):"—"}</span><span class="d">ristourne DIAPAR, BONI… ${vp?"· "+(S.year-1)+" : "+e0(vp):""}</span></div>`})()}
     <div class="kpi ${sf&&sf.v<0?"alert":""}"><span class="lbl">Solde bancaire</span><span class="v">${sf?e0(sf.v):"—"}</span><span class="d">${sf?"au "+frDate(sf.au):"importez un relevé"}</span></div>
   </div>
   <div style="margin-top:16px">${panEvoPoles(d,k)}</div>
@@ -1140,14 +1149,14 @@ function vRelImport(){const I=S.relImport;
 function panEvoPoles(d,k){const k1=kAdd(k,-1),k2=kAdd(k,-2),pp=[parPole(d,k2),parPole(d,k1),parPole(d,k)];
   const moy3=p=>{const v=[1,2,3].map(i=>parPole(d,kAdd(k,-i))[p]||0);return v.reduce((a,b)=>a+b,0)/3};
   const rows=[...polesTri(d),{id:"",nom:"Non classé"}].filter(p=>p.id!=="virint").map(p=>({p,v:pp.map(x=>x[p.id]||0),m3:moy3(p.id)})).filter(r=>r.v.some(x=>x)||r.m3);
-  const signe=(p,v)=>p.id==="recet"?v:-v;
+  const signe=(p,v)=>ENTREES.has(p.id)?v:-v;
   return `<div class="panel flush"><div class="band">Évolution par pôle</div>${rows.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${kShort(k2)}</th><th>${kShort(k1)}</th><th>${kShort(k)}</th><th>Écart vs ${MC[+k1.slice(5,7)-1]}</th><th>Évolution</th><th>vs moyenne 3 mois</th></tr></thead><tbody>
-    ${rows.map(r=>{const v=r.v.map(x=>signe(r.p,x)),m=signe(r.p,r.m3),up=r.p.id!=="recet";return `<tr class="prow" data-polevoir="${r.p.id||"_nc"}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(r.p.nom+(r.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(v[0])}</td><td>${e0(v[1])}</td><td><b>${e0(v[2])}</b></td><td>${v[2]-v[1]?(v[2]>v[1]?"+":"−")+e0(Math.abs(v[2]-v[1])):"—"}</td><td>${evoHtml(evo(v[2],v[1]),up)}</td><td>${evoHtml(evo(v[2],m),up)}</td></tr>`}).join("")}
+    ${rows.map(r=>{const v=r.v.map(x=>signe(r.p,x)),m=signe(r.p,r.m3),up=!ENTREES.has(r.p.id);return `<tr class="prow" data-polevoir="${r.p.id||"_nc"}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(r.p.nom+(r.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(v[0])}</td><td>${e0(v[1])}</td><td><b>${e0(v[2])}</b></td><td>${v[2]-v[1]?(v[2]>v[1]?"+":"−")+e0(Math.abs(v[2]-v[1])):"—"}</td><td>${evoHtml(evo(v[2],v[1]),up)}</td><td>${evoHtml(evo(v[2],m),up)}</td></tr>`}).join("")}
   </tbody></table></div><p class="note" style="padding:0 14px 10px">Montants des dépenses en positif. ▲ rouge = dépense en hausse, ▼ vert = en baisse (l'inverse pour les recettes).</p>`:`<div class="empty-state">Importez des relevés (onglet BANQUE) pour voir l'analyse.</div>`}</div>`}
 function panDepPoles(d,k){const kp=kAdd(k,-1),ops=opsMois(d,k).filter(o=>!isInterne(o)),opsP=opsMois(d,kp).filter(o=>!isInterne(o));
   const pp=parPole(d,k),ppp=parPole(d,kp);
   const enCours=k>=todayISO().slice(0,7); // v32 : pas de « −100 % » pour un mois pas fini
-  const top=polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v);
+  const top=polesTri(d).filter(p=>!ENTREES.has(p.id)&&p.id!=="virint").map(p=>({p,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v);
   {const r=top.splice(8);if(r.length)top.push({p:{id:"_autres",nom:"Autres pôles ("+r.length+")"},v:sum(r,x=>x.v),vp:sum(r,x=>x.vp)}); // v47 : le tableau fait le total des dépenses du mois
    const nc=-sum(ops.filter(o=>!o.pole&&o.montant<0),o=>o.montant),ncp=-sum(opsP.filter(o=>!o.pole&&o.montant<0),o=>o.montant);if(nc>0||ncp>0)top.push({p:{id:"_nc",nom:"Non classé"},v:Math.max(0,nc),vp:Math.max(0,ncp)})}
   return `<div class="panel" style="margin-top:16px"><div class="band">Dépenses par pôle — ${MOIS[S.month]} ${S.year}</div>${top.length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${MC[+kp.slice(5,7)-1]}</th><th>${MC[S.month]}</th><th>Évolution</th></tr></thead><tbody>${top.map(x=>`<tr class="prow" data-polevoir="${x.p.id}" title="Voir les opérations et les factures de ce pôle"><td class="l">${esc(x.p.nom+(x.p.id==="interim"?" (TTC payé)":""))} <span class="muted small">›</span></td><td>${e0(x.vp)}</td><td><b>${e0(x.v)}</b></td><td>${enCours?`<span class="muted small">mois en cours</span>`:evoHtml(evo(x.v,x.vp),true)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Importez des relevés dans l'onglet BANQUE pour voir les dépenses par pôle.</div>`}</div>`}
@@ -1158,7 +1167,7 @@ function anaBlocs(d,k){const k1=kAdd(k,-1);
   const sf=soldeFin(d,k),salNet=masse(d,k).net||masse(d,k1).net,soc=-(parPole(d,k).soc||parPole(d,k1).soc||0);
   const prev=ab.filter(a=>a.pole!=="sal"&&a.pole!=="march"&&a.pole!=="virint").map(a=>({t:a.t,j:a.jour,m:a.moy}));const prevT=sum(prev,x=>x.m)+salNet+(prev.some(x=>/URSSAF/.test(x.t))?0:soc);
   const other=MAGS.find(m=>m.id!==S.store),od=STORE[other.id],po=parPole(od,k),pm=parPole(d,k);
-  const signe=(p,v)=>p.id==="recet"?v:-v;
+  const signe=(p,v)=>ENTREES.has(p.id)?v:-v;
   return {nv:`<div class="panel"><div class="band">Nouvelles dépenses (jamais vues avant)</div>${nv.length?`<table><tbody>${nv.map(o=>`<tr><td class="l">${frD(o.date)}</td><td class="l lib">${esc(o.lib)}</td><td class="l small">${esc(poleNom(d,o.pole))}</td><td><b>${e2(-o.montant)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty-state small">Aucune.</div>`}</div>`,ab:`<div class="panel"><div class="band">Prélèvements réguliers</div>${ab.length?`<div class="scroll"><table><thead><tr><th class="l">Fournisseur</th><th class="l">Pôle</th><th>Précédent</th><th>Dernier</th><th>Hausse</th></tr></thead><tbody>${ab.map(a=>`<tr><td class="l">${esc(a.t)}</td><td class="l small">${esc(poleNom(d,a.pole))}</td><td>${e2(a.avant)}</td><td>${e2(a.dernier)}</td><td>${a.hausse?`<span class="neg">▲ +${(a.hausse*100).toFixed(1).replace(".",",")} %</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Il faut au moins 3 mois de relevés.</div>`}</div>`,ch:`<div class="panel" style="margin-top:16px"><div class="band">Dépenses et recettes sur 12 mois</div>${dep.some(x=>x)||rec.some(x=>x)?bars(ms.map(kShort),[{n:"Dépenses",c:C2,v:dep},{n:"Recettes",c:C1,v:rec}],e0):`<div class="empty-state small">Pas encore de relevés.</div>`}
     ${frais.some(x=>x)?`<p class="note">Frais bancaires sur 12 mois : <b>${e0(sum(frais))}</b> (ce mois-ci ${e0(frais[11])}).</p>`:""}</div>`,bc:`<div class="panel"><div class="band">BREDIS / CLAMART — ${MOIS[S.month]}</div>${Object.keys(pm).length||Object.keys(po).length?`<div class="scroll"><table><thead><tr><th class="l">Pôle</th><th>${esc(storeNom())}</th><th>${esc(other.nom)}</th></tr></thead><tbody>${polesTri(d).filter(p=>p.id!=="virint"&&(pm[p.id]||po[p.id])).map(p=>`<tr><td class="l">${esc(p.nom)}</td><td>${e0(signe(p,pm[p.id]||0))}</td><td>${e0(signe(p,po[p.id]||0))}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state small">Pas de relevés ce mois-ci pour les deux magasins.</div>`}</div>`,tr:`<div class="panel"><div class="band">Prévision de trésorerie (30 jours)</div>${sf?`<table><tbody><tr><td class="l">Solde au ${frDate(sf.au)}</td><td><b>${e0(sf.v)}</b></td></tr>${prev.slice(0,10).map(x=>`<tr><td class="l small">Prélèvement ${esc(x.t)} (vers le ${x.j})</td><td>−${e0(x.m)}</td></tr>`).join("")}${prev.length>10?`<tr><td class="l small">… et ${prev.length-10} autres</td><td>−${e0(sum(prev.slice(10),x=>x.m))}</td></tr>`:""}${salNet?`<tr><td class="l small">Salaires nets</td><td>−${e0(salNet)}</td></tr>`:""}${soc&&!prev.some(x=>/URSSAF/.test(x.t))?`<tr><td class="l small">Charges sociales</td><td>−${e0(soc)}</td></tr>`:""}<tr class="tot"><td class="l">Solde prévu (sans les recettes)</td><td>${e0(sf.v-prevT)}</td></tr></tbody></table><p class="note">Estimation : prélèvements réguliers, salaires et charges du dernier mois, sans compter les recettes et les achats de marchandises.</p>`:`<div class="empty-state small">Importez un relevé avec son solde.</div>`}</div>`}}
 const vAna=()=>vBord(); // v54 : ANALYSES fusionné dans TABLEAU DE BORD (sans dépenses par pôle, dépenses disparues, doublons)
@@ -2261,15 +2270,15 @@ function justifCarte(j,id){const L=[];
     ${j.t==="diapar"&&j.pieces&&j.pieces.length?`<table class="jpieces"><thead><tr><th class="l">Pièce</th><th class="l">Date</th><th class="l">Libellé</th><th>Montant</th></tr></thead><tbody>${j.pieces.map(p=>`<tr><td class="l">${esc(p[0])}</td><td class="l">${frD(p[1])}</td><td class="l">${esc(p[2])}</td><td class="${p[3]<0?"pos":""}">${e2(p[3])}</td></tr>`).join("")}</tbody></table>`:""}
     <div class="jthumbs" data-jth="${id}"><span class="small muted">Chargement du PDF…</span></div></div>`}
 /* v51 : TABLEAU DE BORD — clic sur un pôle : ses opérations bancaires du mois, avec les factures rapprochées (total + détail) */
-function poleAutres(d,k){const pp=parPole(d,k),ppp=parPole(d,kAdd(k,-1));return new Set(polesTri(d).filter(p=>p.id!=="recet"&&p.id!=="virint").map(p=>({id:p.id,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v).slice(8).map(x=>x.id))}
-function ouvrirPole(pid){const mag=S.store;let k=curK(),tri="date";const aut=pid==="_autres"?poleAutres(D(),k):null;
+function poleAutres(d,k){const pp=parPole(d,k),ppp=parPole(d,kAdd(k,-1));return new Set(polesTri(d).filter(p=>!ENTREES.has(p.id)&&p.id!=="virint").map(p=>({id:p.id,v:-(pp[p.id]||0),vp:-(ppp[p.id]||0)})).filter(x=>x.v>0||x.vp>0).sort((a,b)=>b.v-a.v).slice(8).map(x=>x.id))}
+function ouvrirPole(pid,an){const mag=S.store;let k=an?String(S.year):curK(),tri="date";const aut=pid==="_autres"?poleAutres(D(),k):null;
   const ov=document.createElement("div");ov.className="jover";ov.id="jpole";
   const dessiner=()=>{const d=D(),R=rappro(d),auto=salaireAuto(d);
     const nom=pid==="_nc"?"Non classé":pid==="_autres"?"Autres pôles":poleNom(d,pid);
-    const ops=opsMois(d,k).filter(o=>pid==="_nc"?!o.pole&&o.montant<0:pid==="_autres"?aut.has(o.pole):o.pole===pid);
+    const ops=(an?opsAll(d).filter(o=>o.date.slice(0,4)===k):opsMois(d,k)).filter(o=>pid==="_nc"?!o.pole&&o.montant<0:pid==="_autres"?aut.has(o.pole):o.pole===pid);
     ops.sort((a,b)=>tri==="mt"?a.montant-b.montant:(a.date<b.date?-1:a.date>b.date?1:0));
-    const tot=-sum(ops,o=>o.montant),nJ=ops.filter(o=>o.montant<0&&etatJustif(o,R,auto)==="ok").length,nD=ops.filter(o=>o.montant<0).length;
-    const pill=o=>{const e=etatJustif(o,R,auto);return e==="ok"?`<span class="pill okp">✓ justifié</span>`:e==="part"?`<span class="pill warnp">en partie</span>`:e==="ko"?`<span class="pill warnp">sans facture</span>`:`<span class="muted small">remboursement</span>`};
+    const sg=ENTREES.has(pid)?1:-1,tot=sg*sum(ops,o=>o.montant),nJ=ops.filter(o=>o.montant<0&&etatJustif(o,R,auto)==="ok").length,nD=ops.filter(o=>o.montant<0).length;
+    const pill=o=>{const e=etatJustif(o,R,auto);return e==="ok"?`<span class="pill okp">✓ justifié</span>`:e==="part"?`<span class="pill warnp">en partie</span>`:e==="ko"?`<span class="pill warnp">sans facture</span>`:(ENTREES.has(o.pole)?`<span class="muted small">reçu</span>`:`<span class="muted small">remboursement</span>`)};
     const docs=o=>{const out=[],r=R[o.id],a=auto[o.id];
       if(a)out.push(`<tr class="pdoc"><td></td><td class="l">↳ Bulletin de paie · ${esc(empNom(d.employes[a.emp]))} (${esc(kLbl(a.mois).toLowerCase())})</td><td>${e2(a.net)}</td><td></td></tr>`);
       if(o.pointe)out.push(`<tr class="pdoc"><td></td><td class="l">↳ Pointé à la main${o.pointe.note?" · "+esc(o.pointe.note):""}</td><td></td><td></td></tr>`);
@@ -2277,12 +2286,12 @@ function ouvrirPole(pid){const mag=S.store;let k=curK(),tri="date";const aut=pid
         const lib=j.t==="fac"?esc(j.four||"Facture")+(av?" (avoir)":"")+(j.num?" · n° "+esc(j.num):""):j.t==="diapar"?"Relevé DIAPAR "+esc(j.rlc||"")+((j.pieces||[]).length?" · "+j.pieces.length+" pièce(s)":""):j.t==="lcr"?"Avis LCR"+((j.effets||[]).length?" · "+j.effets.length+" effet(s)":""):j.t==="cyber"?"Virement Cyber+ · "+esc(j.benef||""):"Justificatif";
         out.push(`<tr class="pdoc"><td class="l small">${j.date?frDate(j.date):""}</td><td class="l">↳ ${lib}<div class="small muted">${esc(j.fichier||"")}</div></td><td>${m!=null?e2(m):"—"}</td><td><button class="btn small" data-piece="${mag}|${id}">📄 Voir</button></td></tr>`)}
       return out.join("")};
-    ov.innerHTML=`<div class="jbox rview pbox" role="dialog" aria-label="Pôle ${esc(nom)}"><div class="jtop"><div class="jop"><b>${esc(nom)} — ${esc(kLbl(k).toLowerCase())}</b><div class="small muted">${ops.length} opération(s) · total <b>${e2(tot)}</b>${nD?` · ${nJ}/${nD} avec justificatif`:""}${pid==="interim"?" · montants TTC payés":""}${pid==="_autres"?" · "+[...aut].map(x=>esc(poleNom(d,x))).join(", "):""}</div></div>
-      <div class="rvbtns"><button class="btn small" data-pm="-1" title="Mois précédent">‹</button><button class="btn small" data-pm="1" title="Mois suivant">›</button><button class="btn small" data-ptri="1" title="Trier">${tri==="date"?"Tri : date":"Tri : montant"}</button></div><button class="x" data-jclose="1" aria-label="Fermer">✕</button></div>
-      ${ops.length?`<div><table class="ptab"><thead><tr><th class="l">Date</th><th class="l">Opération / factures</th><th>Montant</th><th></th></tr></thead><tbody>${ops.map(o=>`<tr class="pop"><td class="l nowrap"><button class="alink" data-docop="${o.id}" title="Ouvrir dans BANQUE">${frDate(o.date)}</button></td><td class="l"><b>${esc(o.lib)}</b>${pid==="_autres"?` <span class="muted small">· ${esc(poleNom(d,o.pole))}</span>`:""}</td><td><b class="${o.montant>0?"pos":""}">${e2(-o.montant)}</b></td><td class="nowrap">${pill(o)}</td></tr>${docs(o)}`).join("")}
-      <tr class="ptot"><td></td><td class="l"><b>Total ${esc(nom)}</b></td><td><b>${e2(tot)}</b></td><td></td></tr></tbody></table></div>`:`<div class="empty-state small">Aucune opération pour ce pôle en ${esc(kLbl(k).toLowerCase())}.</div>`}</div>`};
+    ov.innerHTML=`<div class="jbox rview pbox" role="dialog" aria-label="Pôle ${esc(nom)}"><div class="jtop"><div class="jop"><b>${esc(nom)} — ${an?k:esc(kLbl(k).toLowerCase())}</b><div class="small muted">${ops.length} opération(s) · total <b>${e2(tot)}</b>${nD?` · ${nJ}/${nD} avec justificatif`:""}${pid==="interim"?" · montants TTC payés":""}${pid==="_autres"?" · "+[...aut].map(x=>esc(poleNom(d,x))).join(", "):""}</div></div>
+      <div class="rvbtns"><button class="btn small" data-pm="-1" title="${an?"Année":"Mois"} précédent${an?"e":""}">‹</button><button class="btn small" data-pm="1" title="${an?"Année suivante":"Mois suivant"}">›</button><button class="btn small" data-ptri="1" title="Trier">${tri==="date"?"Tri : date":"Tri : montant"}</button></div><button class="x" data-jclose="1" aria-label="Fermer">✕</button></div>
+      ${ops.length?`<div><table class="ptab"><thead><tr><th class="l">Date</th><th class="l">Opération / factures</th><th>Montant</th><th></th></tr></thead><tbody>${ops.map(o=>`<tr class="pop"><td class="l nowrap"><button class="alink" data-docop="${o.id}" title="Ouvrir dans BANQUE">${frDate(o.date)}</button></td><td class="l"><b>${esc(o.lib)}</b>${pid==="_autres"?` <span class="muted small">· ${esc(poleNom(d,o.pole))}</span>`:""}</td><td><b class="${o.montant*sg<0?"pos":""}">${e2(sg*o.montant)}</b></td><td class="nowrap">${pill(o)}</td></tr>${docs(o)}`).join("")}
+      <tr class="ptot"><td></td><td class="l"><b>Total ${esc(nom)}</b></td><td><b>${e2(tot)}</b></td><td></td></tr></tbody></table></div>`:`<div class="empty-state small">Aucune opération pour ce pôle en ${an?k:esc(kLbl(k).toLowerCase())}.</div>`}</div>`};
   ov.addEventListener("click",e=>{if(e.target===ov||e.target.closest("[data-jclose]")){ov.remove();return}
-    const m=e.target.closest("[data-pm]");if(m){k=kAdd(k,+m.dataset.pm);dessiner();return}
+    const m=e.target.closest("[data-pm]");if(m){k=an?String(+k+(+m.dataset.pm)):kAdd(k,+m.dataset.pm);dessiner();return}
     if(e.target.closest("[data-ptri]")){tri=tri==="date"?"mt":"date";dessiner();return}
     if(e.target.closest("[data-docop]"))ov.remove()});
   document.getElementById("jpole")?.remove();dessiner();document.body.appendChild(ov)}
@@ -2384,7 +2393,7 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
 /* ================= événements ================= */
 function readForm(pre,keys){const o={};keys.forEach(k=>{const el=$("#"+pre+k);if(el)o[k]=el.value.trim()});return o}
 document.addEventListener("click",async e=>{
-  {const pv=e.target.closest("[data-polevoir]");if(pv){ouvrirPole(pv.dataset.polevoir);return}} // v51
+  {const pv=e.target.closest("[data-polevoir]");if(pv){ouvrirPole(pv.dataset.polevoir,!!pv.dataset.an);return}} // v51
   {const dd=e.target.closest("[data-docdir]");if(dd&&!e.target.closest("[data-doctog],[data-piece],[data-docmod],[data-docop]")){S.docDir=dd.dataset.docdir;if(S.docText){S.docText=""}render();return}
    const dt=e.target.closest("[data-doctog]");if(dt){S.docOuv=S.docOuv||{};S.docOuv[dt.dataset.doctog]=!S.docOuv[dt.dataset.doctog];render();return}
    const dv=e.target.closest("[data-docvue]");if(dv){S.docVue=dv.dataset.docvue;try{localStorage.setItem(LSP+"docVue",S.docVue)}catch(_){};render();return}} // v50
