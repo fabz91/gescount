@@ -6,7 +6,7 @@
 <title>GESCOUNT</title>
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="robots" content="noindex,nofollow"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="../gestime/ges-icon.png">
-<meta name="gc-version" content="59">
+<meta name="gc-version" content="60">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -575,7 +575,7 @@ body.ph table.rgrid,body.ph .rgrid tbody{display:block;width:100%;min-width:0}bo
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=59,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=60,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -1513,6 +1513,37 @@ function magDuDoc(pages,k){const T=pages.flat().map(x=>x.s).join(" "),D=T.replac
   if(k==="bulletins"){const n=par(x=>x.nom.test(U));if(n.length===1)return n[0]}return null} // à augmenter quand la lecture des PDF change : les fichiers non reconnus sont alors relus
 const DOS={releves:{nom:"relevés bancaires",ic:"🏦",busy:false,msg:"",last:null},bulletins:{nom:"bulletins de paie",ic:"📄",busy:false,msg:"",last:null},justificatifs:{nom:"justificatifs",ic:"🧾",busy:false,msg:"",last:null}};
 const dosReg=k=>(S.poste&&S.poste[k])||null;
+/* ---------- v60 (22/12/2026, demande du gérant) : CHANGEMENT D'ANNÉE AUTOMATIQUE ----------
+   Le dossier choisi porte une année (… › Documents › 2026, … › 2026 › BANQUE POPULAIRE). Le même dossier des années suivantes est lu tout seul,
+   sans changer le réglage ; l'année d'avant reste lue aussi (relevé et factures de décembre arrivés en janvier).
+   Le programme PC ne lit qu'un dossier par type : on lui donne l'autre année le temps de la lecture (« base » = dossier choisi, toujours remis).
+   Tous les appels passent l'un après l'autre. Un fichier d'une autre année a un chemin qui commence par « @2027/ ». */
+const relAn=rel=>{const m=/^@(20\d\d)\//.exec(String(rel||""));return m?m[1]:""},relNu=rel=>String(rel||"").replace(/^@20\d\d\//,"");
+const DAPI={q:Promise.resolve(),vrai:{},base:{},alt:{},t:null,
+  file(f){const r=this.q.then(f);this.q=r.catch(()=>{});return r},
+  an(dos){const m=String(dos||"").match(/[\\/](20\d\d)(?=[\\/]|$)(?!.*[\\/]20\d\d(?:[\\/]|$))/);return m?{an:+m[1],av:dos.slice(0,m.index+1),ap:dos.slice(m.index+5)}:null},
+  async mettre(k,dos){if(!dos||this.vrai[k]===dos)return;const b=this.base[k];await window.api.dossierSet(k,{dossier:dos,base:dos===b?"":b});this.vrai[k]=dos},
+  async remettre(k){if(this.base[k])await this.mettre(k,this.base[k])},
+  bientot(){clearTimeout(this.t);this.t=setTimeout(()=>this.file(async()=>{for(const k of Object.keys(DOS))await this.remettre(k)}),3000)},
+  async pour(k,rel){const a=relAn(rel);if(!a){await this.remettre(k);return}
+    const d=(this.alt[k]||{})[a]||await this.trouver(k,a);if(!d)throw new Error("Dossier "+a+" introuvable");await this.mettre(k,d);this.bientot()},
+  // dossier de l'année a : même nom que celui choisi, sinon le dossier de la banque / de la paie de cette année-là (la comptable change parfois le nom)
+  async trouver(k,a){const x=this.an(this.base[k]);if(!x)return null;const A=this.alt[k]=this.alt[k]||{},an=x.av+a;
+    await this.mettre(k,an+x.ap);let L=await window.api.dossierLister(k);if(!L.err){this.L=L;return A[a]=an+x.ap}
+    if(k==="justificatifs"||!x.ap)return null;
+    await this.mettre(k,an);L=await window.api.dossierLister(k);if(L.err)return null;
+    const re=k==="releves"?/BANQUE/i:/PAIE|PAYE|SALAIRE/i,s=[...new Set(L.files.map(f=>f.rel.split("/")).filter(z=>z.length>1).map(z=>z[0]))].filter(n=>re.test(n))[0];if(!s)return null;
+    const sep=/\\/.test(this.base[k])?"\\":"/";await this.mettre(k,an+sep+s);L=await window.api.dossierLister(k);if(L.err)return null;this.L=L;return A[a]=an+sep+s},
+  lister(k,seul){return this.file(async()=>{await this.remettre(k);const L=await window.api.dossierLister(k),x=seul?null:this.an(this.base[k]),Y=new Date().getFullYear();
+    if(!x||x.an>=Y)return L;
+    const files=!L.err&&x.an>=Y-1?L.files:[],ans=[];
+    try{for(let a=Math.max(x.an+1,Y-1);a<=Y;a++){this.L=null;(this.alt[k]||{})[a]&&delete this.alt[k][a];const d=await this.trouver(k,String(a));if(!d||!this.L)continue;ans.push(a);for(const f of this.L.files)files.push({...f,rel:"@"+a+"/"+f.rel})}}
+    catch(e){console.error(e)}finally{await this.remettre(k)}
+    DOS[k].ans=ans;if(L.err&&!ans.length)return L;return{root:L.root,files}})},
+  lire(k,rel){return this.file(async()=>{await this.pour(k,rel);return window.api.dossierLire(k,relNu(rel))})},
+  ouvrir(k,rel){return this.file(async()=>{await this.pour(k,rel);return window.api.dossierOuvrir(k,relNu(rel))})},
+  set(k,v){return this.file(async()=>{await this.remettre(k);return window.api.dossierSet(k,v)})},
+  choisir(k){return this.file(async()=>{await this.remettre(k);const v=await window.api.dossierChoisir(k);if(v){this.vrai[k]=this.base[k]=v.dossier||"";this.alt[k]={}}return v})}};
 function dosVus(k){let v={};try{v=JSON.parse(rawLoad("gescount-"+k+"-vus")||"{}")||{}}catch(e){}
   for(const key of Object.keys(v))if(!/^importé/.test(v[key])&&!String(v[key]).endsWith("#"+LECT_V))delete v[key];return v}
 function dosJournal(){try{return JSON.parse(rawLoad("gescount-dossiers-journal")||"[]")||[]}catch(e){return[]}}
@@ -1548,7 +1579,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
   const P=dosReg(k);if(!P||!P.dossier||!P.magasin)return;
   if(k==="justificatifs"&&!/^20\d\d$/.test(P.dossier.split(/[\\/]/).filter(Boolean).pop()||"")){D0.msg="⚠️ Choisissez le dossier de l'année (… › Documents › 2026), pas tout le OneDrive : rien n'est lu";if(S.modal)renderModal();return} // v30
   D0.busy=true;D0.msg="Lecture du dossier…";if(S.modal)renderModal();
-  try{const L=await window.api.dossierLister(k);
+  try{const L=await DAPI.lister(k);
     if(L.err){D0.msg=L.err==="absent"?"⚠️ Dossier introuvable : "+L.root+" (cloud pas encore synchronisé ?)":"Dossier non choisi";return}
     const vus=dosVus(k),J=dosJournal();let nf=0,nb=0,nlu=0,nrej=0,nj=0,nautre=0;const lot=[];if(k==="justificatifs")try{dedupJustifs(P.magasin)}catch(e){console.error(e)} // v29
     if(k==="bulletins")for(const key of Object.keys(vus))if(bulVer(key.split("|")[0].split("/").pop())>1&&!/\(version\)|reprise/.test(vus[key]))vus[key]="reprise"; // v13 : bulletins « V2 » lus avant la correction
@@ -1573,7 +1604,7 @@ async function dosAuto(k){if(!PC||!window.api.dossierLister||!AUTH.key)return;co
     for(const fl of L.files.sort((a,b)=>a.rel<b.rel?-1:1)){const key=fl.rel+"|"+fl.size+"|"+fl.mtime,rep12=vus[key]==="reprise";if(vus[key]&&!rep12)continue;
       const nom=fl.rel.split("/").pop();nlu++;D0.msg="Lecture… "+nlu+" fichier(s)";if(S.modal&&nlu%5===0)renderModal();if(nlu%50===0)flush();
       if(k==="justificatifs"&&(!/\.pdf$/i.test(nom)||fl.size>30000000)){vus[key]="pas un justificatif#"+LECT_V;continue}
-      try{const data=await window.api.dossierLire(k,fl.rel);
+      try{const data=await DAPI.lire(k,fl.rel);
         if(k==="justificatifs"){if(!justif(await pdfPages(data),nom,fl.rel,key))vus[key]="pas un justificatif#"+LECT_V;continue}
         if(k==="releves"){let r,pages=null;
           if(/\.pdf$/i.test(nom)){pages=await pdfPages(data);r=parseReleve(pages,nom)}
@@ -1623,16 +1654,17 @@ function dosHtml(k){const P=dosReg(k)||{},D0=DOS[k],J=dosJournal().filter(j=>j.t
   </div>`}
 // v6 : sous le bouton, une seule ligne : dossier choisi, magasin (BREDIS / CLAMART), ✕ pour arrêter. Le clic sur le bouton ouvre directement le choix du dossier.
 function dosLigne(k){const P=dosReg(k);if(!P||!P.dossier)return"";const D0=DOS[k];
-  return `<div class="dosl"><span class="dosp" title="${esc(P.dossier)}">📁 ${esc(P.dossier.split(/[\\/]/).filter(Boolean).slice(-2).join(" › "))}</span>${MAGS.map(m=>`<button class="dosm" data-dosmag="${m.id}" data-k="${k}" aria-pressed="${P.magasin===m.id}">${m.nom}</button>`).join("")}<button class="dosx" data-dosact="lire" data-k="${k}" title="Relire le dossier maintenant" aria-label="Relire">↻</button><button class="dosx" data-dosact="stop" data-k="${k}" title="Arrêter la lecture de ce dossier" aria-label="Arrêter">✕</button></div>${D0.msg||D0.stat?`<div class="small ${/⚠️/.test(D0.msg||"")?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(D0.msg||"")}${D0.stat?` · ${D0.stat.fichiers} fichier(s)${k!=="justificatifs"?", "+D0.stat.imp+" importé(s)":""}${D0.stat.just?", "+D0.stat.just+" justificatif(s)":""}${D0.stat.rej?", "+D0.stat.rej+" non reconnu(s)":""}`:""}</div>`:""}`}
+  return `<div class="dosl"><span class="dosp" title="${esc(P.dossier)}">📁 ${esc(P.dossier.split(/[\\/]/).filter(Boolean).slice(-2).join(" › "))}${(D0.ans||[]).length?" + "+D0.ans.join(" + "):""}</span>${MAGS.map(m=>`<button class="dosm" data-dosmag="${m.id}" data-k="${k}" aria-pressed="${P.magasin===m.id}">${m.nom}</button>`).join("")}<button class="dosx" data-dosact="lire" data-k="${k}" title="Relire le dossier maintenant" aria-label="Relire">↻</button><button class="dosx" data-dosact="stop" data-k="${k}" title="Arrêter la lecture de ce dossier" aria-label="Arrêter">✕</button></div>${D0.msg||D0.stat?`<div class="small ${/⚠️/.test(D0.msg||"")?"neg":"muted"}" style="margin:-6px 0 10px 4px">${esc(D0.msg||"")}${D0.stat?` · ${D0.stat.fichiers} fichier(s)${k!=="justificatifs"?", "+D0.stat.imp+" importé(s)":""}${D0.stat.just?", "+D0.stat.just+" justificatif(s)":""}${D0.stat.rej?", "+D0.stat.rej+" non reconnu(s)":""}`:""}</div>`:""}`}
 function dosBandeau(k){const P=dosReg(k);if(!PC||!P||!P.dossier||!P.magasin)return"";
   return `<div class="note">🔄 Lecture automatique des ${DOS[k].nom} sur ce PC : <b>${esc(P.dossier)}</b> → ${esc(storeNom(P.magasin))}. ${esc(DOS[k].msg||"")}</div>`}
 
 
 // v23 : le programme (main.js jusqu'au kit GES 1.0.8) ne renvoie pas le dossier des justificatifs dans posteGet : la page le relit elle-même
 // (dossierSet avec un objet vide renvoie le réglage enregistré sans le changer). Avant, le dossier choisi ne s'affichait pas et n'était jamais lu.
-async function posteLire(){const p=await window.api.posteGet();
+async function posteLire(){return DAPI.file(async()=>{const p=await window.api.posteGet();
   if(p&&!p.justificatifs&&window.api.dossierSet){try{const j=await window.api.dossierSet("justificatifs",{});if(j&&j.dossier)p.justificatifs=j}catch(e){}}
-  return p}
+  if(p)for(const k of Object.keys(DOS)){const x=p[k];if(!x){DAPI.vrai[k]=DAPI.base[k]="";continue}DAPI.vrai[k]=x.dossier||"";if(x.base)x.dossier=x.base;DAPI.base[k]=x.dossier||""} // v60 : dossier d'une autre année ouvert pour une lecture → le réglage reste celui choisi
+  return p})}
 /* v22 : ================= LECTEUR COMMUN DES DOCUMENTS GES =================
    Lit, par des règles écrites (pas d'IA), les factures et avoirs du cloud de la comptable.
    Entrée : lignes d'un PDF (fonction lignes() de pdf.js, par page), chemin relatif du fichier (dossiers de la comptable).
@@ -1958,7 +1990,7 @@ async function modOuvrir(mag,id){const j=STORE[mag].justifs[id];if(!j)return;
   try{const pages=await pdfPages(await JB.get(mag,id)),LL=pages.map(p=>lignes(p));L=LL.flat().map(l=>l.text);lignesP=LL.map(p=>p.length);try{const r=LECTEUR.lire(LL,j.rel||j.fichier||"");if(r&&r.fid)fidLu=r.fid}catch(_){}
     if(L.join("").replace(/\s/g,"").length<60){body.innerHTML=`<div class="empty-state small">Ce PDF est une image (scanné) : il n'y a pas de texte à lire.<br><small>Il se lit par le nom du fichier (« FOURNISSEUR jj.mm.aa montant€ »).</small></div>`;return}
     dessiner()}catch(e){body.innerHTML=`<div class="empty-state small">${esc(e.message||e)}</div>`}}
-function parseJustif(pages,nom,rel){
+function parseJustif(pages,nom,rel){rel=relNu(rel); // v60
   const LL=pages.map(p=>lignes(p)),L=LL.flat().map(l=>l.text),T=L.join("\n");
   const g=re=>{const m=T.match(re);return m?m[1].trim():""};
   // 1) confirmation de virement Cyber+ (Banque Populaire)
@@ -1996,12 +2028,12 @@ function parseJustif(pages,nom,rel){
   if(!x.statut){const mo=modelesTous()[x.fid];if(mo){const y=MODF.appliquer(L,mo,x,nom);if(y)x=y}} // v25 : facture modèle
   return {t:"fac",nat:x.t,four:x.four,fid:x.fid,cat:x.cat,num:x.num,date:x.date,ech:x.ech,ht:x.ht,tva:x.tva,ttc:x.ttc,montant:x.ttc,src:x.src,statut:x.statut,note:x.note,fichier:nom,...(x.rayon?{rayon:x.rayon}:{})}}
 // v36 : année d'un document sans date = celle du chemin (« Documents/2024/… ») ou du nom (« Scan2024-04-30 », « 1T2024 ») ; sinon l'année affichée
-function docAn(x){if(x.date)return x.date.slice(0,4);const m=String(x.rel||"").match(/(?:^|\/)(20\d\d)(?:\/|$)/)||String(x.fichier||String(x.rel||"").split("/").pop()).match(/(?:^|[^0-9])(20[12]\d)(?:[^0-9]|$)/);return m?m[1]:null}
+function docAn(x){if(x.date)return x.date.slice(0,4);const m=String(x.rel||"").match(/(?:^@?|\/)(20\d\d)(?:\/|$)/)||String(x.fichier||String(x.rel||"").split("/").pop()).match(/(?:^|[^0-9])(20[12]\d)(?:[^0-9]|$)/);return m?m[1]:null}
 const docDeLAn=(x,y)=>{if(x.date)return x.date.slice(0,4)===y;const a=docAn(x);return a?a===y:(!x.statut&&(x.lu||"").slice(0,4)===y)};
 function justifCle(j){if(j.t==="fac")return["fac",j.fid,j.nat,j.num||"",j.date||"",j.ttc??"",j.statut?"":String(j.fichier||"").replace(/ - Copie( \(\d+\))?(?=\.pdf$)/i,"")].join("|");return j.t==="cyber"?["cyber",j.date,j.montant,nk(j.benef),nk(j.motif)].join("|"):j.t==="diapar"?["diapar",j.rlc,j.montant].join("|"):["lcr",j.date,j.montant,(j.rlcs||[]).join(",")||j.effets.map(e=>e.ref).join(",")].join("|")}
 // enregistre un lot de pièces (une seule modification) ; renvoie le nombre de nouvelles
 // v29 : même PDF lu depuis deux dossiers différents (ex. tout le OneDrive puis Documents › 2026) = un seul document
-const memeFichier=(a,b)=>!!a&&!!b&&(a===b||a.endsWith("/"+b)||b.endsWith("/"+a));
+const memeFichier=(a,b)=>!!a&&!!b&&relAn(a)===relAn(b)&&(a===b||a.endsWith("/"+b)||b.endsWith("/"+a));
 function dedupJustifs(magId){const d=STORE[magId];if(!d||!d.justifs)return 0;const G={};
   for(const [k,v] of Object.entries(d.justifs))if(v.t==="fac"&&v.rel){const b=v.rel.split("/").pop();(G[b]=G[b]||[]).push([k,v.rel])}
   const del=new Set();for(const g of Object.values(G)){if(g.length<2)continue;g.sort((a,b)=>a[1].length-b[1].length); // on garde le chemin le plus court (dossier actuel, plus précis)
@@ -2055,7 +2087,7 @@ function retirerIntrus(magId){const x=intrus(magId);if(!x||!x.n)return;const R=n
 function retirerNonLu(magId,rel){const d=STORE[magId];if(!d||!d.justifs||!rel)return;const ids=Object.entries(d.justifs).filter(([,v])=>v.t==="fac"&&!v.statut&&memeFichier(v.rel,rel)).map(([k])=>k);if(ids.length)change(z=>{for(const k of ids)delete z.justifs[k]},magId)}
 function enregistrerJustifs(lot,magId){if(!lot.length)return 0;const d=STORE[magId];let n=0;const nouv=[];
   {const o=MAGS.map(m=>m.id).find(x=>x!==magId);if(o&&STORE[o]){const ail=lot.filter(x=>x.j&&(x.j.t==="lcr"||x.j.t==="cyber")&&lcrMag(x.j,magId)===o);if(ail.length){lot=lot.filter(x=>!ail.includes(x));enregistrerJustifs(ail,o)}}} // v47
-  for(const x of lot){const id="j"+hashStr(justifCle(x.j));if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
+  for(const x of lot){const id="j"+hashStr(justifCle(x.j)+(x.j.t==="fac"&&!x.j.statut&&relAn(x.rel)?"|"+relAn(x.rel):""));/* v60 : « scan.pdf » de 2026 et de 2027 = deux documents */if(d.justifs[id]||nouv.some(y=>y.id===id))continue;nouv.push({id,j:{...x.j,dos:x.dos,rel:x.rel,lu:todayISO()}})}
   if(nouv.length)change(z=>{for(const y of nouv){if(y.j.t==="fac"&&y.j.rel)for(const [k,v] of Object.entries(z.justifs))if(v.t==="fac"&&k!==y.id&&((v.rel===y.j.rel&&(!v.statut||y.j.relu))||(v.rel!==y.j.rel&&memeFichier(v.rel,y.j.rel))))delete z.justifs[k]; // v22 : relu après amélioration ; v29 : même PDF lu depuis un autre dossier
       z.justifs[y.id]=y.j;n++}},magId);return n}
 
@@ -2073,7 +2105,7 @@ async function decBin(u8){return new Uint8Array(await crypto.subtle.decrypt({nam
 async function envoiJustifs(){if(!PC||!window.api.dossierLire||!AUTH.key||!AUTH.token||JST.busy)return;JST.busy=true;let n=0;
   try{for(const m of MAGS){const d=STORE[m.id],fait={};
       for(const [id,j] of Object.entries(d.justifs||{})){if(j.sto||!j.rel||!j.dos)continue;const P=dosReg(j.dos);if(!P||!P.dossier||P.magasin!==m.id)continue;
-        let data;try{data=new Uint8Array(await window.api.dossierLire(j.dos,j.rel))}catch(e){continue}
+        let data;try{data=new Uint8Array(await DAPI.lire(j.dos,j.rel))}catch(e){continue}
         const path=m.id+"/"+id+".bin";await stoReq("POST",BUCKET+"/"+path,await encBin(data));fait[id]=path;n++;
         if(Object.keys(fait).length>=20){const F=fait;change(z=>{for(const k of Object.keys(F))if(z.justifs[k])z.justifs[k].sto=F[k]},m.id);for(const k of Object.keys(F))delete fait[k]}}
       if(Object.keys(fait).length)change(z=>{for(const k of Object.keys(fait))if(z.justifs[k])z.justifs[k].sto=fait[k]},m.id)}
@@ -2114,7 +2146,7 @@ async function gdSync(){if(!PC||!window.api.dossierLire||!AUTH.token||GD.busy)re
     for(const m of MAGS){const d=STORE[m.id],lot=[],marq={};
       for(const [id,j] of Object.entries(d.justifs||{})){if(n>=400)break;if(gdPrive(d,j))continue;const sig=gdSig(j);if(j.gd===sig)continue;
         let pdf=j.gdp||null;
-        if(!pdf){const P=dosReg(j.dos);if(!j.rel||!P||!P.dossier||P.magasin!==m.id)continue;let u8;try{u8=new Uint8Array(await window.api.dossierLire(j.dos,j.rel))}catch(e){continue}
+        if(!pdf){const P=dosReg(j.dos);if(!j.rel||!P||!P.dossier||P.magasin!==m.id)continue;let u8;try{u8=new Uint8Array(await DAPI.lire(j.dos,j.rel))}catch(e){continue}
           pdf=m.id+"/"+id+".pdf";await gdPdf(pdf,u8)}
         lot.push({id:m.id+":"+id,mag:m.id,kind:"doc",data:gdData(j),pdf,updated_at:new Date().toISOString()});marq[id]=[sig,pdf];n++;
         if(lot.length>=50){await gdReq(GD_T+"?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(lot.splice(0))});const M=Object.assign({},marq);for(const k in marq)delete marq[k];change(z=>{for(const [k,[s,p]] of Object.entries(M))if(z.justifs[k]){z.justifs[k].gd=s;z.justifs[k].gdp=p}},m.id)}}
@@ -2156,7 +2188,7 @@ setTimeout(function intraBoucle(){if(AUTH.token)intraSync();setTimeout(intraBouc
 const JB={get:(m,i)=>justifBytes(m,i)}; // (remplaçable pour les tests)
 async function justifBytes(mag,id){const j=STORE[mag].justifs[id];if(!j)throw new Error("Pièce introuvable");
   if(j.dos==="intranet"&&j.gdp)return intraPdf(j.gdp); // v43 : PDF de l'intranet DIAPAR (table commune)
-  const P=dosReg(j.dos);if(PC&&window.api.dossierLire&&j.rel&&P&&P.dossier&&P.magasin===mag){try{return new Uint8Array(await window.api.dossierLire(j.dos,j.rel))}catch(e){}}
+  const P=dosReg(j.dos);if(PC&&window.api.dossierLire&&j.rel&&P&&P.dossier&&P.magasin===mag){try{return new Uint8Array(await DAPI.lire(j.dos,j.rel))}catch(e){}}
   if(!j.sto)throw new Error("Le PDF n'est pas encore en ligne : il le sera dès que le portable de la comptable l'aura envoyé.");
   const r=await stoReq("GET","authenticated/"+BUCKET+"/"+j.sto);return decBin(new Uint8Array(await r.arrayBuffer()))}
 
@@ -2169,7 +2201,7 @@ async function envoiReleves(){if(!PC||!window.api.dossierLire||!AUTH.key||!AUTH.
   try{for(const m of MAGS){const d=STORE[m.id],fait={};
       const go=()=>{const F={...fait};for(const k of Object.keys(fait))delete fait[k];change(z=>{for(const k of Object.keys(F))if(z.releves[k])z.releves[k].sto=F[k]},m.id)};
       for(const [id,r] of Object.entries(d.releves||{})){if(r.sto||!r.rel)continue;const dos=r.dos||"releves",P=dosReg(dos);if(!P||!P.dossier||P.magasin!==m.id)continue;
-        let data;try{data=new Uint8Array(await window.api.dossierLire(dos,r.rel))}catch(e){continue}
+        let data;try{data=new Uint8Array(await DAPI.lire(dos,r.rel))}catch(e){continue}
         const path=m.id+"/r_"+id+".bin";await stoReq("POST",BUCKET+"/"+path,await encBin(data));fait[id]=path;n++;if(Object.keys(fait).length>=10)go()}
       if(Object.keys(fait).length)go()}
     RST.ko=false;RST.msg=n?n+" relevé(s) mis en ligne":RST.msg}
@@ -2183,7 +2215,7 @@ const relLocal=(mag,r)=>{const P=dosReg(r.dos||"releves");return !!(PC&&window.a
 const relDispo=(mag,r)=>!!(r.sto||relLocal(mag,r));
 const RB={get:(m,i)=>relBytes(m,i)}; // (remplaçable pour les tests)
 async function relBytes(mag,id){const r=STORE[mag].releves[id];if(!r)throw new Error("Relevé introuvable");const ck=mag+"|"+id;if(RCACHE.has(ck))return RCACHE.get(ck);let u8=null;
-  if(relLocal(mag,r)){try{u8=new Uint8Array(await window.api.dossierLire(r.dos||"releves",r.rel))}catch(e){}}
+  if(relLocal(mag,r)){try{u8=new Uint8Array(await DAPI.lire(r.dos||"releves",r.rel))}catch(e){}}
   if(!u8){if(!r.sto)throw new Error(r.rel?"Le PDF n'est pas encore en ligne : il le sera dès que le portable de la comptable l'aura envoyé (dans les 15 minutes s'il est allumé).":"PDF pas encore retrouvé : il le sera à la prochaine lecture du dossier des relevés par le portable de la comptable, puis mis en ligne.");
     const x=await stoReq("GET","authenticated/"+BUCKET+"/"+r.sto);u8=await decBin(new Uint8Array(await x.arrayBuffer()))}
   RCACHE.set(ck,u8);if(RCACHE.size>8)RCACHE.delete(RCACHE.keys().next().value);return u8}
@@ -2250,7 +2282,7 @@ function docItems(d,pay){const out=[],T=todayISO(),sur=rlcFacs(d),finOps=Object.
    Arbre à gauche, contenu du dossier à droite (sous-dossiers puis documents), barre d'adresse cliquable. Les filtres s'appliquent :
    un dossier sans document correspondant disparaît. Recherche = dans le dossier ouvert ET ses sous-dossiers. Vue « Liste » = l'ancien affichage. */
 const DOC_HORS="Hors dossiers de la comptable";
-function docSegs(x){const r=String(x.rel||"").split(/[\/\\]/).filter(Boolean);if(!r.length)return[DOC_HORS];r.pop();return r}
+function docSegs(x){const r=String(x.rel||"").replace(/^@/,"").split(/[\/\\]/).filter(Boolean);if(!r.length)return[DOC_HORS];r.pop();return r}
 function docArbre(L){const R={n:"",k:"",sub:{},docs:[],tot:0,t:[]};
   for(const x of L){let c=R;c.tot++;c.t.push(x);let p="";for(const sg of docSegs(x)){p=p?p+"/"+sg:sg;c=c.sub[sg]=c.sub[sg]||{n:sg,k:p,sub:{},docs:[],tot:0,t:[]};c.tot++;c.t.push(x)}c.docs.push(x)}return R}
 const docSubs=c=>Object.values(c.sub).sort((a,b)=>(a.n===DOC_HORS)-(b.n===DOC_HORS)||a.n.localeCompare(b.n,"fr",{numeric:true,sensitivity:"base"}));
@@ -2355,7 +2387,7 @@ async function ouvrirPiece(mag,id){const j=STORE[mag].justifs[id];if(!j)return;
   document.getElementById("jover")?.remove();document.body.appendChild(ov);
   try{const u8=await JB.get(mag,id);doc=await pdfDoc(u8);
     const dl=ov.querySelector(".rvdl"),a=document.createElement("a");a.className="btn small";a.textContent="⬇ Télécharger";a.href=URL.createObjectURL(new Blob([u8],{type:"application/pdf"}));a.download=j.fichier||"document.pdf";dl.appendChild(a);
-    const P=dosReg(j.dos);if(PC&&j.rel&&P&&P.magasin===mag&&window.api.dossierOuvrir){const b=document.createElement("button");b.className="btn small";b.textContent="Ouvrir le PDF";b.addEventListener("click",()=>window.api.dossierOuvrir(j.dos,j.rel).catch(()=>toast("Fichier introuvable")));dl.appendChild(b)}
+    const P=dosReg(j.dos);if(PC&&j.rel&&P&&P.magasin===mag&&window.api.dossierOuvrir){const b=document.createElement("button");b.className="btn small";b.textContent="Ouvrir le PDF";b.addEventListener("click",()=>DAPI.ouvrir(j.dos,j.rel).catch(()=>toast("Fichier introuvable")));dl.appendChild(b)}
     await dessiner()}
   catch(e){box.innerHTML=`<div class="empty-state small" style="background:var(--surface)">${esc(e.message||e)}</div>`}}
 async function ouvrirReleve(mag,id){const r=STORE[mag].releves[id];if(!r)return;const k=relMois(r);
@@ -2370,7 +2402,7 @@ async function ouvrirReleve(mag,id){const r=STORE[mag].releves[id];if(!r)return;
   document.getElementById("jover")?.remove();document.body.appendChild(ov);
   try{const u8=await RB.get(mag,id);doc=await pdfDoc(u8);
     const dl=ov.querySelector(".rvdl"),a=document.createElement("a");a.className="btn small";a.textContent="⬇ Télécharger";a.href=URL.createObjectURL(new Blob([u8],{type:"application/pdf"}));a.download=r.fichier||("Releve-"+(k||"")+".pdf");dl.appendChild(a);
-    if(relLocal(mag,r)&&window.api.dossierOuvrir){const b=document.createElement("button");b.className="btn small";b.textContent="Ouvrir le PDF";b.addEventListener("click",()=>window.api.dossierOuvrir(r.dos||"releves",r.rel).catch(()=>toast("Fichier introuvable")));dl.appendChild(b)}
+    if(relLocal(mag,r)&&window.api.dossierOuvrir){const b=document.createElement("button");b.className="btn small";b.textContent="Ouvrir le PDF";b.addEventListener("click",()=>DAPI.ouvrir(r.dos||"releves",r.rel).catch(()=>toast("Fichier introuvable")));dl.appendChild(b)}
     await dessiner()}
   catch(e){box.innerHTML=`<div class="empty-state small" style="background:var(--surface)">${esc(e.message||e)}</div>`}}
 
@@ -2509,7 +2541,7 @@ async function ouvrirJustifs(opId){const d=D(),mag=S.store,o=d.ops[opId];if(!o)r
           b.addEventListener("click",async()=>{const big=document.createElement("div");big.className="jbig";big.innerHTML=`<div class="jbigin"><button class="x" aria-label="Fermer">✕</button></div>`;
             big.addEventListener("click",e=>{if(e.target===big||e.target.closest(".x"))big.remove()});document.body.appendChild(big);
             try{big.querySelector(".jbigin").appendChild(await pageCanvas(doc,i,Math.min(860,innerWidth-60)))}catch(e){}});box.appendChild(b)}
-        const j=d.justifs[id],P=dosReg(j.dos);if(PC&&j.rel&&P&&P.magasin===mag&&window.api.dossierOuvrir){const b=document.createElement("button");b.className="btn small";b.textContent="Ouvrir le PDF";b.addEventListener("click",()=>window.api.dossierOuvrir(j.dos,j.rel).catch(()=>toast("Fichier introuvable")));box.appendChild(b)}}
+        const j=d.justifs[id],P=dosReg(j.dos);if(PC&&j.rel&&P&&P.magasin===mag&&window.api.dossierOuvrir){const b=document.createElement("button");b.className="btn small";b.textContent="Ouvrir le PDF";b.addEventListener("click",()=>DAPI.ouvrir(j.dos,j.rel).catch(()=>toast("Fichier introuvable")));box.appendChild(b)}}
       catch(e){box.innerHTML=`<span class="small neg">${esc(e.message||e)}</span>`}})()}}
 
 /* ================= export / import ================= */
@@ -2614,11 +2646,11 @@ document.addEventListener("click",async e=>{
     else if(!on){try{await window.api.connexionAutoSet("");toast("Connexion automatique arrêtée")}catch(e){}}
     S.poste=await posteLire();renderModal();return}
   if(ds.dosmag){const av=dosReg(ds.k);if(av&&av.magasin!==ds.dosmag)try{rawSave("gescount-"+ds.k+"-vus","{}")}catch(e){} /* autre magasin : tout le dossier est relu pour lui */
-    await window.api.dossierSet(ds.k,{magasin:ds.dosmag});S.poste=await posteLire();renderModal();dosAuto(ds.k);return}
+    await DAPI.set(ds.k,{magasin:ds.dosmag});S.poste=await posteLire();renderModal();dosAuto(ds.k);return}
   if(ds.dosact){const k=ds.k;
-    if(ds.dosact==="choisir"){const v=await window.api.dossierChoisir(k);if(v){if(!v.magasin)await window.api.dossierSet(k,{magasin:S.store});S.poste=await posteLire();renderModal();dosAuto(k)}}
+    if(ds.dosact==="choisir"){const v=await DAPI.choisir(k);if(v){if(!v.magasin)await DAPI.set(k,{magasin:S.store});S.poste=await posteLire();renderModal();dosAuto(k)}}
     else if(ds.dosact==="lire")dosAuto(k);
-    else if(ds.dosact==="stop"&&await askConfirm("Arrêter la lecture automatique des "+DOS[k].nom+" sur ce PC ?\nCe qui a déjà été importé reste dans GESCOUNT.","Arrêter")){await window.api.dossierSet(k,null);S.poste=await posteLire();DOS[k].msg="";renderModal()}
+    else if(ds.dosact==="stop"&&await askConfirm("Arrêter la lecture automatique des "+DOS[k].nom+" sur ce PC ?\nCe qui a déjà été importé reste dans GESCOUNT.","Arrêter")){await DAPI.set(k,null);S.poste=await posteLire();DOS[k].msg="";renderModal()}
     return}
   if(ds.panel){S.modalPanel=S.modalPanel===ds.panel?null:ds.panel;renderModal();return}
   if(ds.empf){S.empFilt=ds.empf;render();return}
@@ -2681,7 +2713,7 @@ document.addEventListener("change",e=>{const t=e.target,ds=t.dataset;
   if(t.id==="relFile"){const f=[...t.files];t.value="";if(f.length)importRel(f);return}
   if(t.id==="bulFile"){const f=[...t.files];t.value="";if(f.length)importBul(f);return}
   if(t.id==="opPole"){S.opPole=t.value;render();return}
-  if(ds.dosdepuis){const k=ds.dosdepuis;window.api.dossierSet(k,{depuis:t.value||""}).then(async()=>{S.poste=await posteLire();toast(t.value?DOS[k].nom+" importés à partir de "+kLbl(t.value).toLowerCase():"Tous les fichiers seront importés")});return}
+  if(ds.dosdepuis){const k=ds.dosdepuis;DAPI.set(k,{depuis:t.value||""}).then(async()=>{S.poste=await posteLire();toast(t.value?DOS[k].nom+" importés à partir de "+kLbl(t.value).toLowerCase():"Tous les fichiers seront importés")});return}
   if(ds.interim){const v=parseNum(t.value);if(Number.isNaN(v)){toast("Montant non reconnu");return}change(x=>{x.interim=x.interim||{};if(v==null)delete x.interim[ds.interim];else x.interim[ds.interim]=v});toast(v==null?"Intérim : montant du relevé bancaire":"Intérim enregistré");return}
   if(ds.ca){const v=parseNum(t.value);if(Number.isNaN(v)){toast("Montant non reconnu");return}change(x=>{if(v==null)delete x.ca[ds.ca];else x.ca[ds.ca]=v});return}
   if(ds.polenom){const id=ds.polenom,v=t.value.trim();if(v)change(x=>{x.poles[id].nom=v});return}
@@ -2729,7 +2761,7 @@ if(PC&&window.api.updateCheck){let last=0;const auto=()=>{if(Date.now()-last<600
 window.GESCOUNT={sync:SYNC,store:STORE,S,parseReleve,parseBulletin,parseCsv,lignes,render,tiers,classer,parseJustif,rappro,enregistrerJustifs,ouvrirJustifs,envoiJustifs,norm,pdfPages,enregistrerReleve,opsAll,salaireAuto,etatJustif,change,JB,RB,hideLock,nettoyerFauxReleves,interim,masseTot,relMois}; // pour le diagnostic et les tests
 showLock("");render();
 if(PC&&window.api.posteGet)(async()=>{try{S.poste=await posteLire()}catch(e){S.poste=null}
-  try{if(window.api.dossierLister){await window.api.dossierLister("justificatifs");S.justifOk=true}}catch(e){S.justifOk=false}
+  try{if(window.api.dossierLister){await DAPI.lister("justificatifs",true);S.justifOk=true}}catch(e){S.justifOk=false}
   if(window.api.onLock)window.api.onLock(()=>{if(!S.locked)lock()});
   if(S.poste&&S.poste.connexionAuto){const c=await window.api.connexionAutoGet().catch(()=>null);
     if(!c){showLock("Connexion automatique impossible sur ce PC : tapez le mot de passe.");return}
