@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GESCOUNT</title>
-<script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api)document.write('<script src="config.js"><\/script>')</script>
-<meta name="gc-version" content="57">
+<script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
+<meta name="robots" content="noindex,nofollow"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="../gestime/ges-icon.png">
+<meta name="gc-version" content="58">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -483,6 +484,25 @@ table.imp input[type=month]{width:130px}
 .rtheme.r4{grid-template-columns:repeat(4,1fr)}
 .row .sp,.periode .sp{flex:1}
 details.note summary{cursor:pointer;font-weight:700}
+/* ---- v58 : GESCOUNT sur téléphone (classe body.ph) : onglets sur 2 lignes, tableaux transformés en cartes (phTables) ---- */
+.lcode:not(.on){display:none!important}
+body.ph input,body.ph select,body.ph textarea{font-size:16px}
+body.ph #undoBtn,body.ph #redoBtn{display:none}
+body.ph nav.tabs{display:flex;flex-wrap:wrap;gap:6px}body.ph nav.tabs button{width:auto;flex:1 1 calc(33% - 6px);min-width:0;padding:6px 2px;font-size:11.5px;letter-spacing:0;line-height:1.15;min-height:42px}
+body.ph .appico{position:relative;cursor:pointer}body.ph header.top .apptitle{font-size:16px}body.ph header.top .logo img{height:26px}body.ph main.wrap{overflow-x:clip}body.ph td.lib{min-width:0;max-width:none}body.ph table:not(.phc):not(.rgrid) td.l,body.ph table:not(.phc):not(.rgrid) th{white-space:normal;overflow-wrap:anywhere}body.ph table.phc>tbody>tr.dfold>td::before,body.ph table.phc>tbody>tr.dgrp>td::before{content:none!important}body.ph table.phc>tbody>tr.dfold>td:not(:first-child){white-space:nowrap}body.ph .kpis{grid-template-columns:1fr 1fr;gap:8px}body.ph .kpi{padding:9px 10px;min-width:0}body.ph .kpi .v{font-size:18px}body.ph .kpi .lbl{font-size:10.5px}body.ph .kpi .d{font-size:11.5px}body.ph .kpi.hl{grid-column:1/-1}
+body.ph .grid.two{grid-template-columns:minmax(0,1fr)}body.ph .panel{min-width:0}body.ph .form{grid-template-columns:1fr}body.ph .form .wide{grid-column:auto}
+body.ph .opbar input[type=search],body.ph .opbar select{flex:1 1 100%;min-width:0;width:100%}body.ph .chips .chip{padding:5px 10px;font-size:13px}
+body.ph .dfrow{display:block}body.ph .dflab{display:block;padding:4px 0}body.ph .dfsels{display:grid;grid-template-columns:1fr 1fr}body.ph .dfsel select{width:100%;min-width:0}
+body.ph .jover{padding:10px 8px}body.ph .jbox{padding:12px;max-width:100%!important}body.ph .periode .sp{display:none}
+body.ph table.phc,body.ph table.phc>tbody{display:block;width:100%;min-width:0}body.ph table.phc>thead{display:none}
+body.ph table.phc>tbody>tr{display:block;border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin:8px;background:var(--surface)}
+body.ph .panel:not(.flush) table.phc>tbody>tr{margin:8px 0}
+body.ph table.phc>tbody>tr>td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border:0;padding:3px 0;width:auto;min-width:0;max-width:none;text-align:right;white-space:normal;overflow-wrap:anywhere;font-size:14px}
+body.ph table.phc>tbody>tr>td[data-l]::before{content:attr(data-l);color:var(--muted);font-weight:500;font-size:13px;text-align:left;flex:none;max-width:48%}
+body.ph table.phc>tbody>tr>td.phv{display:none}body.ph table.phc>tbody>tr>td.pht{display:block;text-align:left;font-size:15px;font-weight:700}body.ph table.phc>tbody>tr>td.phf{display:block;text-align:left}
+body.ph table.phc>tbody>tr>td .psel{max-width:62vw}body.ph table.phc>tbody>tr.tot{background:var(--sunk)}body.ph table.phc>tbody>tr.dgrp,body.ph table.phc>tbody>tr.dfold{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--sunk)}
+body.ph .scroll:has(>table.phc){overflow:visible}
+body.ph table.rgrid,body.ph .rgrid tbody{display:block;width:100%;min-width:0}body.ph .rgrid thead{display:none}body.ph .rgrid tr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}body.ph .rgrid td{display:block;border:0;padding:0}body.ph .rgrid td::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);margin-bottom:2px}body.ph .rcell{width:100%;min-width:0}
 </style>
 </head>
 <body class="locked">
@@ -533,6 +553,7 @@ details.note summary{cursor:pointer;font-weight:700}
     <form id="loginForm" autocomplete="on">
       <label>Adresse e-mail<input id="lgMail" type="email" autocomplete="username" required></label>
       <label>Mot de passe<input id="lgPw" type="password" autocomplete="current-password" required></label>
+      <label class="lcode" id="lgCodeL">Code d'accès (GT1-…), une seule fois sur ce téléphone<input id="lgCode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <button class="btn primary" id="lgBtn" type="submit">Se connecter</button>
       <div class="lmsg" id="lgMsg" role="alert"></div>
     </form>
@@ -552,7 +573,7 @@ details.note summary{cursor:pointer;font-weight:700}
    - verrouillage automatique après quelques minutes sans activité (des employés utilisent le PC) ;
    - données du PC chiffrées (AES-GCM, clé tirée du mot de passe) : illisibles sans le mot de passe.
    ===================================================================== */
-const APP="GESCOUNT",APP_VERSION=56,TABLE="gescount",LSP="gescount.";
+const APP="GESCOUNT",APP_VERSION=58,TABLE="gescount",LSP="gescount.";
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const MC=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MAGS=[{id:"bredis",nom:"BREDIS"},{id:"clamart",nom:"CLAMART"}];
@@ -608,8 +629,12 @@ applyTheme();
 
 /* ================= stockage (PC : fichiers ; navigateur : localStorage) ================= */
 const PC=!!(window.api&&typeof window.api.load==="function");
-function rawLoad(name){try{return PC?window.api.load(name):localStorage.getItem(LSP+"f."+name)}catch(e){return null}}
-function rawSave(name,j){if(PC)window.api.save(name,j);else localStorage.setItem(LSP+"f."+name,j)}
+// v58 : sur téléphone / navigateur, AUCUNE donnée n'est enregistrée sur l'appareil (salaires, banque) : tout reste en mémoire jusqu'à la fermeture.
+// Seule l'adresse e-mail est retenue. (Le stockage du navigateur est aussi partagé avec GESMAR, GESTIME et GESTAT, limité à 5 Mo.)
+const MEM={};if(!PC)try{Object.keys(localStorage).filter(k=>k.startsWith(LSP+"f.")).forEach(k=>localStorage.removeItem(k))}catch(e){}
+function rawLoad(name){try{return PC?window.api.load(name):MEM[name]||null}catch(e){return null}}
+function rawSave(name,j){if(PC)window.api.save(name,j);else MEM[name]=j}
+const HORS_L=PC?"Hors ligne : modifications gardées sur ce poste":"Hors ligne : ne fermez pas GESCOUNT, les modifications partiront au retour d'internet";
 
 /* ---------- chiffrement des données du PC ---------- */
 const te=new TextEncoder(),td=new TextDecoder();
@@ -661,8 +686,11 @@ function updHist(){const u=$("#undoBtn"),r=$("#redoBtn");if(u)u.disabled=!HIST.u
 /* ================= connexion (compte Supabase) ================= */
 const AUTH={email:"",pw:"",key:null,token:null,refresh:null,t:null};
 /*GESBUG*/ /* Report Bug : accès à la base pour le bouton commun (bloc « ges-bug » en bas de page) */ window.GESBUG={app:"GESCOUNT",conn:async()=>{const c=cfg();return c?{url:c.url,key:c.key,tok:AUTH.token||null}:null},again:async()=>{try{await refreshSession()}catch(e){}}};/*/GESBUG*/
+// v58 : téléphone : code d'accès GT1 (adresse + clé publishable), commun avec GESTIME, GESMAR et GESTAT ; jamais dans le dépôt
+function gtCfg(){try{const c=JSON.parse(localStorage.getItem("gt-cfg")||"null");if(c&&c.url&&c.key)return c}catch(e){}return null}
+function gtCode(t){const m=/^GT1-([A-Za-z0-9+/=_-]+)$/.exec(String(t||"").replace(/\s+/g,""));if(!m)return null;try{const p=atob(m[1].replace(/-/g,"+").replace(/_/g,"/")).split("|");if(/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(p[0])&&p[1])return{url:p[0],key:p[1]}}catch(e){}return null}
 function cfg(){let c=window.SYNC&&window.SYNC.url&&window.SYNC.key?{url:window.SYNC.url,key:window.SYNC.key}:null;
-  if(c&&/VOTRE/.test(c.url+"|"+c.key))c=null;return c?{url:String(c.url).trim().replace(/\/+$/,""),key:String(c.key).trim()}:null}
+  if(c&&/VOTRE/.test(c.url+"|"+c.key))c=null;if(!c&&!PC)c=gtCfg();return c?{url:String(c.url).trim().replace(/\/+$/,""),key:String(c.key).trim()}:null}
 async function authReq(grant,body){const c=cfg();
   const r=await fetch(c.url+"/auth/v1/token?grant_type="+grant,{method:"POST",headers:{apikey:c.key,"Content-Type":"application/json"},body:JSON.stringify(body)});
   let j={};try{j=await r.json()}catch(e){}
@@ -674,17 +702,22 @@ async function refreshSession(){clearTimeout(AUTH.t);if(!AUTH.email)return false
 function authFile(){try{return JSON.parse(rawLoad("gescount-compte")||"null")}catch(e){return null}}
 async function login(email,pw){
   email=String(email||"").trim().toLowerCase();if(!email||!pw)throw new Error("Tapez l'adresse e-mail et le mot de passe.");
+  if(!PC&&!cfg()){const nc=gtCode($("#lgCode").value);if(!nc)throw new Error("Tapez le code d'accès (GT1-…), le même que pour GESTIME.");try{localStorage.setItem("gt-cfg",JSON.stringify(nc))}catch(e){}}
   const c=cfg(),saved=authFile();let online=null,err=null;
   const key=await deriveKey(email,pw);
   if(c){try{online=await authReq("password",{email,password:pw})}catch(e){err=e}}
   if(!online){
     if(err&&err.status&&err.status<500)throw new Error(err.status===400||err.status===401?"Adresse e-mail ou mot de passe incorrect.":err.status===429?"Trop d'essais : attendez une minute.":"Connexion refusée : "+err.message);
+    if(!PC)throw new Error("Pas d'accès à internet : GESCOUNT en a besoin sur téléphone (rien n'est gardé sur l'appareil).");
     if(!c&&!saved)throw new Error("Réglages Supabase absents : le fichier config.js doit être rempli (voir LISEZ-MOI).");
     if(!saved||saved.email!==email)throw new Error("Pas d'accès au serveur. La première connexion sur ce poste doit se faire avec internet.");
     try{await decTxt(key,saved.check)}catch(e){throw new Error("Mot de passe incorrect.")}
   }
   const first=!AUTH.key;AUTH.email=email;AUTH.pw=pw;AUTH.key=key;
   if(online){setSession(online);rawSave("gescount-compte",JSON.stringify({email,check:await encTxt(key,"GESCOUNT-OK")}))}
+  if(first&&!PC){await loadLocal();$("#lgMsg").textContent="Lecture des données…";await SYNC.start(); // v58 : téléphone : on n'ouvre que si les données en ligne sont bien là
+    if(!SYNC.st.started){const m=SYNC.st.msg;clearTimeout(AUTH.t);AUTH.key=AUTH.token=AUTH.refresh=null;AUTH.pw="";throw new Error(m)}
+    try{localStorage.setItem(LSP+"mail",email)}catch(e){}return}
   if(first){await loadLocal();SYNC.start();setTimeout(()=>autoDossiers(),3000);setTimeout(()=>{if(nettoyerFauxReleves())render()},12000)}
   else if(!AUTH.token)refreshSession().then(ok=>{if(ok)SYNC.start()});
 }
@@ -696,15 +729,17 @@ async function unlock(email,pw){email=String(email||"").trim().toLowerCase();
 
 /* ---------- verrouillage ---------- */
 let lastAct=Date.now();
-const lockMin=()=>{let v=null;try{v=localStorage.getItem(LSP+"verrou")}catch(_){}const n=v==null||v===""?5:+v;return isFinite(n)&&n>=0?n:5}; // verrouillage automatique : 5 min par défaut (décision du 02/11) ; v37 : réglable par PC dans Réglages, 0 = jamais
+const lockMin=()=>{let v=null;try{v=localStorage.getItem(LSP+"verrou")}catch(_){}const n=v==null||v===""?5:+v;if(!PC&&!(n>0))return 5;return isFinite(n)&&n>=0?n:5}; // verrouillage automatique : 5 min par défaut (décision du 02/11) ; v37 : réglable par PC dans Réglages, 0 = jamais
 ["mousemove","mousedown","keydown","wheel","touchstart","scroll"].forEach(ev=>document.addEventListener(ev,()=>{lastAct=Date.now()},{passive:true,capture:true}));
 setInterval(()=>{const m=lockMin();if(m>0&&!S.locked&&Date.now()-lastAct>m*60000)lock()},10000);
+// v58 : téléphone : au retour dans l'application, on verrouille tout de suite si le délai est passé (les minuteries dorment en arrière-plan)
+if(!PC)document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!S.locked&&Date.now()-lastAct>lockMin()*60000)lock()});
 function lock(){document.querySelectorAll(".jover,.jbig").forEach(x=>x.remove());S.locked=true;S.modal=false;S.modalPanel=null;$("#app").innerHTML="";renderModal();showLock("")}
 // v11 : bouton « Changer de logiciel » de l'écran de connexion, seulement dans le programme GES (sa pastille ⇄ est posée sur l'icône du bandeau)
-function gesPontMaj(){const b=document.getElementById("gesPont");if(b)b.hidden=!document.querySelector("header.top .ges-sw")}
+function gesPontMaj(){const b=document.getElementById("gesPont");if(!PC){if(b){b.hidden=false;b.onclick=()=>gesMenu("gescount",()=>S.store)}return}if(b)b.hidden=!document.querySelector("header.top .ges-sw")}
 [1500,4000,7000].forEach(t=>setTimeout(gesPontMaj,t));
 function showLock(msg){document.body.classList.add("locked");const L=$("#lock");L.hidden=false;
-  const saved=authFile(),mail=AUTH.email||(saved&&saved.email)||"";
+  const saved=authFile(),mail=AUTH.email||(saved&&saved.email)||(!PC&&(()=>{try{return localStorage.getItem(LSP+"mail")}catch(e){return ""}})())||"";$("#lgCodeL").classList.toggle("on",!PC&&!cfg());
   $("#lgMail").value=mail;$("#lgPw").value="";$("#lgMsg").textContent=msg||"";$("#lgSub").textContent=AUTH.key?(S.autoCo?"GESCOUNT fonctionne en fond (connexion automatique). Tapez le mot de passe pour afficher les données.":"Logiciel verrouillé : retapez votre mot de passe."):"Accès réservé. Connectez-vous pour ouvrir le logiciel.";
   setTimeout(()=>(mail?$("#lgPw"):$("#lgMail")).focus(),30)}
 function hideLock(){S.locked=false;lastAct=Date.now();document.body.classList.remove("locked");$("#lock").hidden=true;render()}
@@ -757,12 +792,13 @@ const SYNC=(()=>{
     throw new Error("Erreur : trop de modifications en même temps, nouvel essai bientôt")}
   async function flush(){if(st.busy||!cfg()||!st.started)return;st.busy=true;const ids=[...st.pend];st.pend.clear();set("wait","Envoi…");
     try{for(const id of ids)await push(id);set("ok","Synchronisé avec les autres postes")}
-    catch(e){ids.forEach(i=>st.pend.add(i));set("ko",ERR.test(e.message)?e.message:"Hors ligne : modifications gardées sur ce poste");setTimeout(flush,5000)}
+    catch(e){ids.forEach(i=>st.pend.add(i));set("ko",ERR.test(e.message)?e.message:HORS_L);setTimeout(flush,5000)}
     finally{st.busy=false;if(st.pend.size&&st.state!=="ko")setTimeout(flush,800)}}
   function schedule(id){if(!cfg()||!st.started)return;st.pend.add(id);clearTimeout(st.timer);st.timer=setTimeout(flush,800)}
   async function first(){
     for(const m of MAGS){const id=m.id,me=meta(id),r=await pull(id);
       if(r&&r.data&&r.data.eff)me.effSeen=Math.max(me.effSeen||0,r.data.eff);
+      if(!r&&!PC)throw new Error("Accès refusé : ce compte n'a pas accès à GESCOUNT"); // v58 : jamais de création depuis un téléphone
       if(!r){me.dirty=true;st.pend.add(id);continue}
       if(!r.data||!r.data.doc){me.rev=r.rev;me.dirty=true;st.pend.add(id);continue}
       if(r.rev>me.rev||(!me.dirty&&r.rev!==me.rev))adopt(id,r);else if(r.rev<me.rev){me.rev=r.rev;me.dirty=true}
@@ -774,10 +810,10 @@ const SYNC=(()=>{
     catch(e){set("ko",ERR.test(e.message)?e.message:"Hors ligne")}}
   let visHook=false;
   async function start(){if(st.started)return;if(!cfg()){set("off","Synchronisation non réglée (config.js)");return}
-    if(!AUTH.token){set("ko","Hors ligne : modifications gardées sur ce poste");setTimeout(async()=>{if(await refreshSession())start()},30000);return}
+    if(!AUTH.token){set("ko",HORS_L);setTimeout(async()=>{if(await refreshSession())start()},30000);return}
     st.started=true;set("wait","Synchronisation…");
     try{await first();if(st.pend.size)await flush();else set("ok","Synchronisé avec les autres postes")}
-    catch(e){st.started=false;set("ko",ERR.test(e.message)?e.message:"Hors ligne : modifications gardées sur ce poste");setTimeout(start,15000);return}
+    catch(e){st.started=false;set("ko",ERR.test(e.message)?e.message:HORS_L);setTimeout(start,15000);return}
     clearInterval(st.poll);st.poll=setInterval(poll,15000);
     if(!visHook){visHook=true;document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()})}}
   function markAll(){MAGS.forEach(m=>{const me=meta(m.id);me.dirty=true;me.cnt++;saveBlob(m.id);schedule(m.id)})}
@@ -1034,6 +1070,30 @@ function cseAlertes(d,k){const R=(()=>{try{return cseCalc(d,S.store,+k.slice(0,4
   if(ke)out.push({tab:"caisse",niv:"r",txt:`${ke} journée(s) d'espèces sans sac retrouvé à la banque en ${M}`});
   return out}
 
+/* ================= v58 : GESCOUNT sur téléphone (fabz91.github.io/gescount/) ================= */
+/* GES sur téléphone : toucher l'icône du logiciel ouvre le choix GESMAR / GESTIME / GESTAT (même adresse, même connexion, même magasin) */
+function gesMenu(cur,store){const A=[["gesmar","GESMAR","Marges, saisie, avoirs","../gesmar/"],["gestime","GESTIME","Plannings et heures","../gestime/"],["gestat","GESTAT","Ventes et caisse","../Gestat/"],["gescount","GESCOUNT","Salaires et banque","../gescount/"]];
+  let o=document.getElementById("gesMenu");if(o){o.remove();return}
+  if(!document.getElementById("gesMenuCss")){const st=document.createElement("style");st.id="gesMenuCss";st.textContent='#gesMenu{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}#gesMenu .gmb{background:#fff;color:#1d1d1f;width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.25);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}#gesMenu h3{margin:2px 4px 10px;font-size:15px;color:#6b6b70;font-weight:700;letter-spacing:.06em}#gesMenu button{display:flex;width:100%;align-items:center;gap:12px;text-align:left;border:1.5px solid #e2e2e2;background:#fff;color:inherit;border-radius:12px;padding:12px 14px;margin:0 0 8px;font:inherit;cursor:pointer}#gesMenu button b{font-size:17px;letter-spacing:.04em;display:block}#gesMenu button span{font-size:13px;color:#6b6b70}#gesMenu button.on{border-color:#237a3b;background:#eef7f0}#gesMenu button i{margin-left:auto;font-style:normal;font-size:12px;font-weight:700;color:#237a3b}#gesMenu .gmx{justify-content:center;border:none;background:#f1f1f1;font-weight:700;margin:4px 0 0}';document.head.appendChild(st)}
+  o=document.createElement("div");o.id="gesMenu";o.setAttribute("role","dialog");o.setAttribute("aria-label","Changer de logiciel");
+  o.innerHTML='<div class="gmb"><h3>CHANGER DE LOGICIEL</h3>'+A.map(a=>'<button data-ga="'+a[0]+'"'+(a[0]===cur?' class="on"':'')+'><div><b>'+a[1]+'</b><span>'+a[2]+'</span></div>'+(a[0]===cur?'<i>ouvert</i>':'')+'</button>').join("")+'<button class="gmx" data-ga="">Fermer</button></div>';
+  o.addEventListener("click",e=>{const b=e.target.closest("[data-ga]");if(!b&&e.target!==o)return;const k=b?b.dataset.ga:"";o.remove();if(!k||k===cur)return;const a=A.find(x=>x[0]===k);
+    try{localStorage.setItem("ges-app",k);const m=store();if(m){localStorage.setItem("gesmar.store",m);localStorage.setItem("gt-store",m);localStorage.setItem("gestat.store",m);localStorage.setItem("gescount.store",m)}}catch(_){}location.href=a[3]});
+  document.body.appendChild(o)}
+const PHW=()=>!PC&&Math.min(window.innerWidth||9999,(screen&&screen.width)||9999)<=640;
+function phApply(){const on=PHW();document.body.classList.toggle("ph",on);return on}
+if(!PC){phApply();let w0=innerWidth;addEventListener("resize",()=>{if(Math.abs(innerWidth-w0)<40)return;w0=innerWidth;const a=document.body.classList.contains("ph");if(phApply()!==a)render()});
+  const ic=$("header.top .appico");if(ic){ic.setAttribute("role","button");ic.setAttribute("aria-label","Changer de logiciel");ic.addEventListener("click",()=>gesMenu("gescount",()=>S.store))}
+  // fenêtres (justificatifs, détail d'un pôle, relevé…) : mêmes cartes
+  new MutationObserver(L=>{if(document.body.classList.contains("ph"))for(const m of L)for(const n of m.addedNodes)if(n.nodeType===1&&(n.classList.contains("jover")||n.closest(".jover")))phTables(n)}).observe(document.body,{childList:true,subtree:true})}
+// chaque ligne d'un tableau large devient une carte : le titre de la colonne est écrit devant la valeur ; les cases vides disparaissent
+function phTables(root){if(!root||!document.body.classList.contains("ph"))return;
+  const T=[...root.querySelectorAll("table")];if(root.matches("table"))T.push(root);
+  for(const t of T){const H=t.tHead&&t.tHead.rows[0];if(!H)continue;const lab=[];for(const c of H.cells)for(let i=0;i<c.colSpan;i++)lab.push(c.textContent.replace(/[▼▲✓]/g,"").trim());
+    if(lab.length<=3)continue;const grille=t.classList.contains("rgrid");if(!grille)t.classList.add("phc");
+    for(const b of t.tBodies)for(const tr of b.rows){let i=0;for(const td of tr.cells){const n=td.colSpan,l=lab[i]||"";const plein=!!(td.textContent.trim()||td.querySelector("input,select,button,img,svg"));
+        if(grille)td.dataset.l=l;else if(!plein)td.classList.add("phv");else if(i===0&&!td.querySelector("input"))td.classList.add("pht");else if(n>1||td.classList.contains("lib")||(!l&&td.querySelector("button,input,select")))td.classList.add("phf");else td.dataset.l=l||"État";
+        i+=n}}}}
 function render(){
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===S.tab));
   $("#storeName").textContent=storeNom();updHist();
@@ -1042,7 +1102,7 @@ function render(){
   const a=document.activeElement,aid=a&&a.id;
   if((S.tab==="bord"||S.tab==="emp")&&AUTH.token)chargerCaGesmar(S.store); // v32
   if(S.tab==="bord"&&AUTH.token)cseCharger(S.store,S.year); // v56 : alertes de l'onglet Caisse
-  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,caisse:vCaisse,ana:vBord}[S.tab]||vBord)();
+  $("#app").innerHTML=({bord:vBord,emp:vEmp,banque:vBanque,rel:vRel,doc:vDoc,caisse:vCaisse,ana:vBord}[S.tab]||vBord)();phTables($("#app"));
   if(aid){const el=document.getElementById(aid);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
 }
 
@@ -1547,7 +1607,7 @@ function nettoyerFauxReleves(){if(!AUTH.key)return 0;let n=0;
   for(const m of MAGS){const d=STORE[m.id],ids=Object.entries(d.releves).filter(([,r])=>r.soldeDebut==null&&r.soldeFin==null&&/\.pdf$/i.test(r.fichier||"")).map(([id])=>id);if(!ids.length)continue;
     const set=new Set(ids);n+=ids.length;change(x=>{for(const id of ids)delete x.releves[id];for(const [k,o] of Object.entries(x.ops))if(set.has(o.releve))delete x.ops[k]},m.id)}
   return n}
-async function autoDossiers(){nettoyerFauxReleves();await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs();await envoiReleves();await gdSync()}
+async function autoDossiers(){if(!PC)return;nettoyerFauxReleves();await dosAuto("releves");await dosAuto("bulletins");if(S.justifOk)await dosAuto("justificatifs");await envoiJustifs();await envoiReleves();await gdSync()}
 setInterval(autoDossiers,15*60000);
 function dosHtml(k){const P=dosReg(k)||{},D0=DOS[k],J=dosJournal().filter(j=>j.type===k).slice(0,6);
   return `<div class="rinfo">GESCOUNT lit ce dossier au démarrage puis toutes les 15 minutes, même verrouillé ou en petite icône, et range chaque nouveau ${k==="releves"?"relevé":"bulletin"} dans le magasin choisi${k==="bulletins"?" (salarié reconnu par son nom, ou créé)":""}. Les fichiers ne sont jamais modifiés.
@@ -2076,7 +2136,7 @@ const INTRA={busy:false,msg:"",n:0};
 const INTRA_TYPES=new Set(["DOCUMENTS_COMPTABLES","ALPHA"]);
 async function intraPdf(path,again){const c=cfg();const r=await fetch(c.url+"/storage/v1/object/authenticated/"+GD_B+"/"+path,{headers:{apikey:c.key,Authorization:"Bearer "+AUTH.token}});
   if(r.status===401&&!again&&await refreshSession())return intraPdf(path,true);if(!r.ok)throw new Error("PDF de l'intranet illisible ("+r.status+")");return new Uint8Array(await r.arrayBuffer())}
-async function intraSync(){if(!AUTH.token||!AUTH.key||INTRA.busy)return;INTRA.busy=true;let n=0,lus=0;
+async function intraSync(){if(!PC||!AUTH.token||!AUTH.key||INTRA.busy)return;INTRA.busy=true;let n=0,lus=0;
   try{for(const m of MAGS){let vus={};try{vus=JSON.parse(rawLoad("gescount-intranet-"+m.id)||"{}")||{}}catch(_){}
       const rows=[];for(let o=0;;o+=1000){const r=await gdReq(GD_T+"?kind=eq.intranet&mag=eq."+m.id+"&select=id,data,pdf&order=id",{headers:{Range:o+"-"+(o+999),"Range-Unit":"items"}})||[];rows.push(...r);if(r.length<1000)break}
       const lot=[];const flush=()=>{if(lot.length)n+=enregistrerJustifs(lot.splice(0),m.id);try{rawSave("gescount-intranet-"+m.id,JSON.stringify(vus))}catch(_){}};
@@ -2513,13 +2573,13 @@ function renderModal(){const root=$("#modalRoot");if(!S.modal||S.locked){root.in
     <button class="rbtn" data-act="export"><span class="ic">💾</span>Exporter</button>
     <button class="rbtn" data-act="import"><span class="ic">📂</span>Importer</button><input type="file" id="importFile" accept="application/json,.json" hidden>
     <button class="rbtn" ${PC?'data-act="openFolder"':'data-panel="dossier"'}><span class="ic">📁</span>Dossier des données</button>
-    ${P1==="dossier"?`<div class="rinfo">Les données sont enregistrées <b>chiffrées dans ce navigateur</b> et en ligne (Supabase, accès réservé aux comptes connectés).</div>`:""}
+    ${P1==="dossier"?`<div class="rinfo">Rien n'est enregistré sur cet appareil : les données restent en ligne (Supabase, accès réservé à votre compte) et sont effacées de la mémoire quand vous fermez GESCOUNT.</div>`:""}
     <h4>Logiciel</h4>
     <button class="rbtn" ${PC&&window.api.updateCheck?'data-act="majPc"':'data-panel="maj"'} ${S.majBusy?"disabled":""}><span class="ic">🔄</span>Mettre à jour le logiciel${majBadge()?'<span class="pas" aria-label="1 nouvelle version">1</span>':""}</button>
     ${PC?`<div class="rmaj">${esc(S.majMsg||("Version installée : "+APP_VERSION))}</div>`:""}
     ${P1==="maj"?`<div class="rinfo">Version web : rechargez la page pour avoir la dernière version (version ${APP_VERSION}).</div>`:""}
-    <h4>Verrouillage automatique (ce PC)</h4>
-    <div class="rtheme">${[["5","5 min"],["15","15 min"],["30","30 min"],["0","Jamais"]].map(([v,l])=>`<button data-verrou="${v}" aria-pressed="${String(vm)===v}">${l}</button>`).join("")}</div>
+    <h4>Verrouillage automatique (${PC?"ce PC":"ce téléphone"})</h4>
+    <div class="rtheme">${[["5","5 min"],["15","15 min"],["30","30 min"]].concat(PC?[["0","Jamais"]]:[]).map(([v,l])=>`<button data-verrou="${v}" aria-pressed="${String(vm)===v}">${l}</button>`).join("")}</div>
     ${vm===0?`<div class="rinfo neg" style="margin-top:6px">GESCOUNT ne se verrouille plus tout seul sur ce PC : pensez au cadenas 🔒 en haut si quelqu'un d'autre l'utilise.</div>`:""}
     <h4>Affichage</h4>
     <div class="rtheme"><button data-theme="clair" aria-pressed="${!dark}">☀️ Clair</button><button data-theme="sombre" aria-pressed="${dark}">🌙 Sombre</button></div>
